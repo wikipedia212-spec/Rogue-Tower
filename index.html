@@ -4,53 +4,43 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Rogue Tower</title>
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 
 <canvas id="game"></canvas>
+
+<!-- Zvuk ukljucen/iskljucen (tipka M) -->
+<button class="sound-btn" id="btnSound">SOUND: ON</button>
 
 <!-- HUD tijekom igre -->
 <div class="hud" id="hud" hidden>
     <div class="hud-height">
         <span id="hudHeight">0</span> m
     </div>
-    <div class="hud-coins">🪙 <span id="hudCoins">0</span></div>
     <div class="hud-relic" id="hudRelic" hidden></div>
 </div>
 
 <!-- Combo popup (klase se dodaju/uklanjaju iz JS-a) -->
 <div class="combo-pop" id="comboPop" hidden></div>
 
-<!-- Dodirni kontroleri (mobitel) -->
+<!-- Dodirni kontroleri (mobitel) - strelice su nacrtane u CSS-u -->
 <div class="touch-controls" id="touchControls" hidden>
-    <button class="tbtn" id="btnLeft">◀</button>
-    <button class="tbtn" id="btnRight">▶</button>
-    <button class="tbtn tbtn-jump" id="btnJump">⤒</button>
+    <button class="tbtn tbtn-left" id="btnLeft" aria-label="Left"></button>
+    <button class="tbtn tbtn-right" id="btnRight" aria-label="Right"></button>
+    <button class="tbtn tbtn-jump" id="btnJump" aria-label="Jump"></button>
 </div>
 
 <!-- Glavni izbornik -->
 <div class="overlay show" id="screen-main">
     <div class="overlay-box">
         <h1 class="title">Rogue Tower</h1>
-        <p class="subtitle">Climb as high as you can. Every fall is final — but you keep what you earn.</p>
+        <p class="subtitle">Climb as high as you can. Every fall is final - you start again from the bottom.</p>
         <div class="stat-row">
             <div class="stat"><span class="stat-label">Best height</span><span class="stat-value" id="bestHeight">0 m</span></div>
-            <div class="stat"><span class="stat-label">Essence</span><span class="stat-value" id="totalEssence">🪙 0</span></div>
         </div>
         <button id="btnStart">Start climbing</button>
-        <button id="btnShop">Shop</button>
         <button id="btnHow">How to play</button>
-    </div>
-</div>
-
-<!-- Shop (trajne nadogradnje za essence) -->
-<div class="overlay" id="screen-shop">
-    <div class="overlay-box">
-        <h2>Shop</h2>
-        <p class="shop-balance">🪙 <span id="shopEssence">0</span></p>
-        <div class="shop-list" id="shopList"></div>
-        <button id="btnShopBack">Back</button>
     </div>
 </div>
 
@@ -59,16 +49,30 @@
     <div class="overlay-box">
         <h2>How to play</h2>
         <div class="how-list">
-            <p><b>◀ ▶ / A D</b> — move</p>
-            <p><b>Space / ▲ / W</b> — jump</p>
-            <p>Keep moving in one direction to build up speed — faster runs mean bigger jumps.</p>
-            <p>Skip over platforms in a single jump for a <b>combo bonus</b>.</p>
-            <p>Falling off the bottom of the screen ends your run — for good.</p>
-            <p>🪙 Coins collected become <b>Essence</b>, kept forever even after you fall. Spend it in the Shop on permanent upgrades.</p>
-            <p>✨ Relics found mid-run give you a random bonus (or trade-off) until you fall.</p>
+            <p><b>Left / Right or A / D</b> - move</p>
+            <p><b>Space / Up / W</b> - jump</p>
+            <p><b>M</b> - sound on / off</p>
+            <p><b>Mouse click</b> (or tap) - fire the <b>Grappling Hook</b>, once the merchant has sold it to you. It grabs platforms and walls and pulls you there, then needs to cool down.</p>
+            <p>Hit a wall mid-air to <b>bounce off it</b> and keep your speed. Press jump while touching a wall for a <b>wall jump</b> - max 2 per jump, and never twice in a row off the same wall (land on a platform to recharge). <b>Climber's Gloves</b> let you jump off the same wall again. Hold toward the wall to slide down slowly.</p>
+            <p>Keep moving in one direction to build up speed - faster runs mean bigger jumps.</p>
+            <p>Keep running at full speed on the ground to fill the <b>boost bar</b>. When the ninja glows green, your next jump is a <b>super jump</b>. Slowing down drains it.</p>
+            <p>Skip over platforms in a single jump for a <b>combo</b>.</p>
+            <p><b>Every fall is final.</b> All upgrades are lost and you start again from the bottom - only your best height is remembered.</p>
+            <p>Every 500 m a <b>wandering merchant</b> waits with his horse and cart. He offers 3 free upgrade cards - Common, Uncommon, Rare or Epic - and you can take <b>one</b>. Above each merchant the tower grows darker and more ruined.</p>
             <p>Watch out for crumbling, moving and bouncy platforms the higher you climb.</p>
         </div>
         <button id="btnHowBack">Back</button>
+    </div>
+</div>
+
+<!-- Putujuci trgovac u tornju (svakih 500 m): 3 kartice, bira se jedna -->
+<div class="overlay" id="screen-runshop">
+    <div class="overlay-box runshop-box">
+        <h2 class="runshop-title">Wandering Merchant</h2>
+        <p class="subtitle">"Long climb, little ninja? Take a gift for the road..."</p>
+        <p class="runshop-hint" id="runShopHint"></p>
+        <div class="upgrade-cards" id="runShopList"></div>
+        <button id="btnRunShopLeave">Continue climbing</button>
     </div>
 </div>
 
@@ -77,13 +81,15 @@
     <div class="overlay-box">
         <h2 class="gameover-title">You fell</h2>
         <p class="final-height">Height reached: <span id="finalHeight">0</span> m</p>
-        <p class="final-coins">Essence earned this run: 🪙 <span id="finalCoins">0</span></p>
-        <p class="new-record" id="newRecord" hidden>New record! 🎉</p>
+        <p class="final-coins">Upgrades lost: <span id="finalUpgrades">0</span> - the climb starts over.</p>
+        <p class="new-record" id="newRecord" hidden>New record!</p>
         <button id="btnRetry">Climb again</button>
         <button id="btnGoMain">Main menu</button>
     </div>
 </div>
 
-<script src="game.js?v=1"></script>
+<script src="audio.js?v=8"></script>
+<script src="art.js?v=8"></script>
+<script src="game.js?v=8"></script>
 </body>
 </html>

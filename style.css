@@ -2,7 +2,7 @@ body {
     margin: 0;
     background: #0b0f16;
     color: white;
-    font-family: Arial, sans-serif;
+    font-family: "Courier New", Courier, monospace;
     overflow: hidden;
     -webkit-user-select: none;
     user-select: none;
@@ -15,7 +15,9 @@ body {
     position: fixed;
     inset: 0;
     display: block;
-    background: linear-gradient(#1e293b, #0b0f16);
+    background: #0d0e12;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
 }
 
 /* ===== HUD tijekom igre ===== */
@@ -42,7 +44,7 @@ body {
 .hud-relic {
     background: rgba(31, 41, 55, 0.7);
     border: 2px solid #a855f7;
-    border-radius: 10px;
+    border-radius: 0;
     padding: 4px 12px;
     font-size: 14px;
     color: #e9d5ff;
@@ -134,11 +136,10 @@ body {
 }
 
 .overlay-box {
-    background: rgba(31, 41, 55, 0.6);
-    backdrop-filter: blur(5px);
-    -webkit-backdrop-filter: blur(5px);
-    border: 3px solid #555;
-    border-radius: 16px;
+    background: rgba(28, 30, 36, 0.88);
+    border: 4px solid #6b6e77;
+    border-radius: 0;
+    box-shadow: 0 0 0 4px #1a1b20, inset 0 0 0 2px #2a2c33, 8px 8px 0 4px rgba(0, 0, 0, 0.45);
     padding: 36px 44px;
     text-align: center;
     max-width: 420px;
@@ -148,7 +149,7 @@ body {
 .overlay-box h1.title {
     font-size: 44px;
     margin: 0 0 6px;
-    background: linear-gradient(135deg, #a855f7, #ec4899);
+    background: linear-gradient(180deg, #7fd08f, #2f7f47);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -176,6 +177,7 @@ body {
 }
 
 .overlay-box button {
+    font-family: inherit;
     display: block;
     width: 100%;
     margin: 10px auto 0;
@@ -183,8 +185,9 @@ body {
     font-size: 17px;
     font-weight: bold;
     border: none;
-    border-radius: 10px;
-    background: #374151;
+    border-radius: 0;
+    background: #3a3d45;
+    box-shadow: inset 0 -4px 0 #24262c, inset 0 2px 0 #5a5e68;
     color: #fff;
     cursor: pointer;
 }
@@ -194,11 +197,12 @@ body {
 }
 
 #btnStart {
-    background: linear-gradient(135deg, #a855f7, #7c3aed);
+    background: #2f7f47;
+    box-shadow: inset 0 -4px 0 #1d5530, inset 0 2px 0 #5fb97a;
 }
 
 #btnStart:hover {
-    background: linear-gradient(135deg, #b968ff, #8b4ff0);
+    background: #379152;
 }
 
 .stat-row {
@@ -299,4 +303,243 @@ body {
     content: " (MAX)";
     color: #4ade80;
     font-size: 11px;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+/* ===== Natpis nove zone ===== */
+.combo-pop.banner {
+    font-size: 30px;
+    color: #f2b6a0;
+    letter-spacing: 2px;
+    text-shadow: 0 0 12px rgba(255, 90, 50, 0.7), 0 2px 6px rgba(0, 0, 0, 0.9);
+    white-space: nowrap;
+}
+
+.combo-pop.banner.show {
+    animation: zoneBanner 2.4s ease-out forwards;
+}
+
+@keyframes zoneBanner {
+    0%   { opacity: 0; transform: translate(-50%, -40%); }
+    15%  { opacity: 1; transform: translate(-50%, -50%); }
+    75%  { opacity: 1; transform: translate(-50%, -50%); }
+    100% { opacity: 0; transform: translate(-50%, -55%); }
+}
+
+/* ===== Trgovina u tornju ===== */
+.runshop-box {
+    border-color: #a8743c;
+}
+
+.runshop-title {
+    color: #ff6fdc;
+    text-shadow: 0 0 8px rgba(255, 63, 208, 0.8), 0 0 2px #fff;
+}
+
+.runshop-note {
+    color: #9ca3af;
+    font-size: 12px !important;
+}
+
+/* ===== Ikona novcica (pixel-art iz igre, bez emojija) ===== */
+.coin-ico {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.12em;
+    background: var(--coin-url) center / contain no-repeat;
+    image-rendering: pixelated;
+}
+
+.hud-sep {
+    color: #555a66;
+}
+
+/* ===== Dodirne tipke: strelice nacrtane CSS-om ===== */
+.tbtn::before {
+    content: "";
+    display: block;
+    width: 0;
+    height: 0;
+}
+.tbtn-left::before  { border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-right: 14px solid #fff; }
+.tbtn-right::before { border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-left: 14px solid #fff; }
+.tbtn-jump::before  { border-left: 12px solid transparent; border-right: 12px solid transparent; border-bottom: 16px solid #fbbf24; }
+
+/* ===== Kartice nadogradnji u trgovini ===== */
+.runshop-box {
+    max-width: 560px;
+}
+
+.runshop-hint {
+    color: #f0d9a8;
+    font-size: 13px !important;
+    margin: 4px 0 12px !important;
+}
+
+.upgrade-cards {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 6px 0 10px;
+    perspective: 800px;
+}
+
+.overlay-box .ucard {
+    --rc: #c3c7d0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 150px;
+    margin: 0;
+    padding: 10px 8px 12px;
+    background: linear-gradient(180deg, #23252d, #17181d);
+    border: 3px solid var(--rc);
+    border-radius: 0;
+    box-shadow: 0 0 0 3px #0b0c10, 0 6px 0 3px rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-family: inherit;
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.3s, filter 0.3s;
+}
+
+.overlay-box .ucard:hover:not(:disabled) {
+    background: linear-gradient(180deg, #2b2e38, #1b1c22);
+    transform: translateY(-8px) rotate(-1deg);
+    box-shadow: 0 0 0 3px #0b0c10, 0 0 18px var(--rc), 0 12px 0 3px rgba(0, 0, 0, 0.4);
+}
+
+.ucard-rarity {
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--rc);
+    text-shadow: 0 0 6px var(--rc);
+}
+
+.ucard-icon {
+    width: 120px;
+    height: 120px;
+    image-rendering: pixelated;
+    border: 2px solid #0b0c10;
+}
+
+.ucard-name {
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.ucard-desc {
+    font-size: 11px;
+    line-height: 1.35;
+    color: #b7bcc8;
+    min-height: 44px;
+}
+
+.ucard-price {
+    margin-top: auto;
+    padding: 4px 10px;
+    background: #0e0f13;
+    border: 2px solid #3a3d45;
+    color: #fde047;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+/* dijeljenje kartica: okretanje s lica */
+.ucard.deal {
+    animation: cardDeal 0.5s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+@keyframes cardDeal {
+    0%   { opacity: 0; transform: translateY(40px) rotateY(90deg) scale(0.8); }
+    100% { opacity: 1; transform: translateY(0) rotateY(0) scale(1); }
+}
+
+/* uncommon: tihi zeleni sjaj */
+.ucard.r-uncommon { box-shadow: 0 0 0 3px #0b0c10, 0 0 8px rgba(74, 222, 128, 0.35), 0 6px 0 3px rgba(0, 0, 0, 0.45); }
+
+/* rare: plavo pulsiranje */
+.ucard.r-rare:not(.locked) .ucard-icon { animation: rarePulse 1.8s ease-in-out infinite; }
+@keyframes rarePulse {
+    0%, 100% { box-shadow: 0 0 4px rgba(74, 168, 255, 0.4); }
+    50%      { box-shadow: 0 0 16px rgba(74, 168, 255, 0.9); }
+}
+
+/* epic: ljubicasti sjaj + odsjaj koji prelazi preko kartice */
+.ucard.r-epic:not(.locked) {
+    animation: epicGlow 1.6s ease-in-out infinite;
+}
+.ucard.r-epic.deal { animation: cardDeal 0.5s cubic-bezier(.2, .9, .3, 1.2) both, epicGlow 1.6s 0.5s ease-in-out infinite; }
+@keyframes epicGlow {
+    0%, 100% { box-shadow: 0 0 0 3px #0b0c10, 0 0 10px rgba(196, 107, 255, 0.5), 0 6px 0 3px rgba(0, 0, 0, 0.45); }
+    50%      { box-shadow: 0 0 0 3px #0b0c10, 0 0 26px rgba(196, 107, 255, 1), 0 6px 0 3px rgba(0, 0, 0, 0.45); }
+}
+.ucard.r-epic:not(.locked)::after {
+    content: "";
+    position: absolute;
+    top: -20%;
+    left: -60%;
+    width: 40%;
+    height: 140%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+    transform: skewX(-20deg);
+    animation: epicShine 2.4s ease-in-out infinite;
+    pointer-events: none;
+}
+@keyframes epicShine {
+    0%   { left: -60%; }
+    60%  { left: 130%; }
+    100% { left: 130%; }
+}
+
+/* odabrana / zakljucana / preskupa */
+.overlay-box .ucard.chosen {
+    transform: translateY(-10px) scale(1.04);
+    box-shadow: 0 0 0 3px #0b0c10, 0 0 24px var(--rc), 0 12px 0 3px rgba(0, 0, 0, 0.4);
+    animation: chosenPop 0.4s ease-out;
+    cursor: default;
+}
+.ucard.chosen .ucard-price { color: #4ade80; border-color: #4ade80; }
+@keyframes chosenPop {
+    0%   { transform: translateY(0) scale(1); }
+    50%  { transform: translateY(-16px) scale(1.12); }
+    100% { transform: translateY(-10px) scale(1.04); }
+}
+.overlay-box .ucard.locked {
+    opacity: 0.35;
+    filter: grayscale(0.85);
+    cursor: default;
+}
+.overlay-box .ucard.poor { cursor: not-allowed; }
+.ucard.poor .ucard-price { color: #ef4444; border-color: #7f1d1d; }
+.overlay-box .ucard:disabled { color: #fff; }
+.overlay-box .ucard:hover:disabled { background: linear-gradient(180deg, #23252d, #17181d); }
+
+/* ===== Gumb za zvuk ===== */
+.sound-btn {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    z-index: 20;
+    padding: 6px 10px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: bold;
+    color: #d8f5e0;
+    background: rgba(20, 22, 28, 0.8);
+    border: 2px solid #2f7f47;
+    border-radius: 0;
+    cursor: pointer;
+}
+.sound-btn.off {
+    color: #8a8f9a;
+    border-color: #4a4d55;
 }
