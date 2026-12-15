@@ -543,3 +543,136 @@ body {
     color: #8a8f9a;
     border-color: #4a4d55;
 }
+
+/* ===== Srca u HUD-u ===== */
+.hud-hearts {
+    display: flex;
+    gap: 3px;
+}
+.hud-hearts .heart {
+    display: inline-block;
+    width: 22px;
+    height: 20px;
+    background: var(--heart-full) center / contain no-repeat;
+    image-rendering: pixelated;
+}
+.hud-hearts .heart.empty {
+    background-image: var(--heart-empty);
+}
+
+/* ===== Traka zdravlja bossa ===== */
+.boss-bar {
+    position: fixed;
+    top: 52px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(420px, 80vw);
+    z-index: 6;
+    pointer-events: none;
+    text-align: center;
+}
+.boss-name {
+    font-weight: bold;
+    font-size: 15px;
+    letter-spacing: 2px;
+    color: #ffd24a;
+    text-shadow: 0 2px 0 #000, 0 0 8px rgba(255, 80, 40, 0.7);
+    margin-bottom: 4px;
+}
+.boss-hp {
+    height: 12px;
+    background: #1a0a0e;
+    border: 3px solid #0b0c10;
+    box-shadow: 0 0 0 2px #6b6e77;
+}
+.boss-hp-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(180deg, #ff6a5a, #c8202a);
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35);
+    transition: width 0.25s ease-out;
+}
+
+/* ===== Odabir lika ===== */
+.overlay-box.chars-box {
+    max-width: 900px;
+    border-color: #4a7a5a;
+}
+.chars-title {
+    color: #b8ffd6;
+    text-shadow: 0 0 8px rgba(61, 220, 132, 0.6), 0 2px 0 #000;
+}
+.char-cards {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 8px 0 6px;
+}
+.overlay-box .ccard {
+    --cc: #3ddc84;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    width: 152px;
+    margin: 0;
+    padding: 10px 8px 12px;
+    background: linear-gradient(180deg, #23252d, #17181d);
+    border: 3px solid #3a3d45;
+    border-radius: 0;
+    box-shadow: 0 0 0 3px #0b0c10, 0 6px 0 3px rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s;
+    animation: cardDeal 0.45s cubic-bezier(.2, .9, .3, 1.2) backwards;   /* bez "forwards" da hover/odabir mogu podici karticu */
+}
+.overlay-box .ccard:nth-child(2) { animation-delay: 0.05s; }
+.overlay-box .ccard:nth-child(3) { animation-delay: 0.1s; }
+.overlay-box .ccard:nth-child(4) { animation-delay: 0.15s; }
+.overlay-box .ccard:nth-child(5) { animation-delay: 0.2s; }
+.overlay-box .ccard:hover,
+.overlay-box .ccard.sel {
+    background: linear-gradient(180deg, #2b2e38, #1b1c22);
+    border-color: var(--cc);
+    transform: translateY(-8px);
+    box-shadow: 0 0 0 3px #0b0c10, 0 0 18px var(--cc), 0 12px 0 3px rgba(0, 0, 0, 0.4);
+}
+.ccard-art {
+    width: 144px;
+    height: 108px;
+    image-rendering: pixelated;
+    background: radial-gradient(ellipse at 50% 85%, rgba(255, 255, 255, 0.07), transparent 70%), #101116;
+    border: 2px solid #0b0c10;
+}
+.ccard-name {
+    font-size: 15px;
+    font-weight: bold;
+    color: var(--cc);
+    text-shadow: 0 2px 0 #000;
+}
+.ccard-weapon,
+.ccard-trait {
+    font-size: 11px;
+    line-height: 1.35;
+    color: #c8ccd6;
+}
+.ccard-trait {
+    color: #9aa0ad;
+    font-style: italic;
+}
+.chars-hint {
+    color: #8a8f9a;
+    font-size: 12px !important;
+}
+
+/* dodirni gumb za bacanje: ikona oruzja odabranog lika */
+.tbtn-throw {
+    border-color: rgba(125, 255, 180, 0.55);
+    background: var(--weapon-icon) center / 36px no-repeat, rgba(255, 255, 255, 0.08);
+    image-rendering: pixelated;
+}
+.tbtn-throw::before { display: none; }
+.touch-controls .side-right { align-items: flex-end; }

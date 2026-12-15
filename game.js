@@ -1,7 +1,8 @@
 // ===== Rogue Tower =====
-// Icy Tower-stil vertikalni climber u pixel-art dvorcu: gradis brzinu trcanjem pa skaces sto vise
-// mozes, odbijas se od zidova tornja, a roguelike sloj cuva novcice kao trajnu valutu (essence).
-// Grafika (spriteovi, teksture, dekoracije) je u art.js.
+// Icy Tower-stil vertikalni climber u pixel-art tornju: gradis brzinu trcanjem pa skaces sto vise
+// mozes i odbijas se od zidova. Svakih 500 m je novi biom s bossom na kraju i trgovcem iza njega;
+// svaki pad je konacan (roguelike). Grafika je u art.js i biomes.js, cudovista u enemies.js,
+// bossevi i arene u bosses.js, zvuk u audio.js.
 
 // ===== CANVAS =====
 // Igra se crta u mali "pixel" buffer (VW x VH) pa se bez zagladivanja povecava na ekran.
@@ -57,12 +58,22 @@ if (typeof Sound === "undefined") {
     window.Sound = { init() {}, play() {}, setTheme() {}, duck() {}, setMuted() {}, isMuted: () => true, restartTheme() {} };
 }
 
+// pixel-art srca za HUD (puna i prazna)
+const HEART_ROWS = [".kk...kk.", "krrk.krrk", "krWrkrrrk", "krrrrrrrk", ".krrrrrk.", "..krrrk..", "...krk...", "....k...."];
+const HEART_FULL = spriteFromStrings(HEART_ROWS, { k: "#2a0a0e", r: "#e8303a", W: "#ffb0b0" });
+const HEART_EMPTY = spriteFromStrings(HEART_ROWS, { k: "#2a0a0e", r: "#3a2a30", W: "#5a4a50" });
+document.documentElement.style.setProperty("--heart-full", "url(" + HEART_FULL.toDataURL() + ")");
+document.documentElement.style.setProperty("--heart-empty", "url(" + HEART_EMPTY.toDataURL() + ")");
+
 // ===== STATICNE TEKSTURE =====
-// Svaka trgovina (svakih SHOP_EVERY_M metara) otvara novu zonu: toranj je iznad nje tamniji i razrusen.
-const ZONE_NAMES = ["Castle Keep", "The Ruined Spire", "Shattered Heights", "The Black Abyss"];
-function zoneLevel(z) { return Math.min(3, z); }
-function zoneRuin(z) { return Math.min(1, 0.6 * zoneLevel(z)); }
-function zoneDark(z) { return Math.min(0.55, 0.3 * zoneLevel(z)); }
+// Svakih 500 m novi biom (biomes.js). Dvorac i rusevine crtaju se ovdje (cigla iz art.js),
+// vulkan, oblaci i svemir u biomes.js.
+function zoneLevel(z) { return zoneBiome(z).key === "ruins" ? 1 : 0; }      // 0 = dvorac, 1 = rusevine
+function zoneRuin(l) { return l ? 0.6 : 0; }
+function zoneDark(z) {
+    const l = zoneLoop(z);
+    return zoneBiome(z).key === "ruins" ? Math.min(0.55, 0.3 + 0.08 * l) : Math.min(0.35, 0.1 * l);
+}
 const zoneTexCache = {};
 function zoneTex(z) {
     const zl = zoneLevel(z);
@@ -131,8 +142,11 @@ const CRUMBLE_DELAY = 0.45;
 const BG_PARALLAX = 0.6;
 const CHUNK_H = 160;
 
-// ===== TRGOVINA U TORNJU =====
-const SHOP_EVERY_M = 500;         // svakih koliko metara visine dolazi trgovac
+// ===== BIOMI, BOSSEVI I TRGOVINA =====
+const BIOME_M = 500;              // svakih koliko metara je novi biom (na kraju je boss, pa trgovac)
+const MAX_HP = 3;                 // srca na pocetku pokusaja
+const INVULN_TIME = 1.2;          // s neranjivosti nakon udarca
+const GLIDE_FALL = 60;            // px/s - najveca brzina padanja dok Kapetan Skoro lebdi na plastu
 const ZONE_GAP = 112;           // koliko iznad poda trgovine pocinje nova (razrusena) zona
 // x-podrucje (u koordinatama tornja) gdje stoje prodavac i kola - ulazak otvara trgovinu
 const SHOP_ZONE_X0 = 138, SHOP_ZONE_X1 = 228;
@@ -152,13 +166,15 @@ const UPGRADES_RUN = {
     adrenaline: { name: "Adrenaline",       tiers: { common: 1.04, uncommon: 1.07, rare: 1.11, epic: 1.16 },
                   desc: v => "Jumps and running speed +" + pct(v - 1) + "." },
     secondwind: { name: "Second Wind",      tiers: { uncommon: 1, rare: 2, epic: 3 },
-                  desc: v => "Survive " + v + " more fall" + (v > 1 ? "s" : "") + " - you get thrown back up." },
+                  desc: v => "Cheat death " + v + " more time" + (v > 1 ? "s" : "") + " (a fall or losing all hearts)." },
     climber:    { name: "Climber's Gloves", tiers: { common: 1, uncommon: 2, rare: 3, epic: 5 },
                   desc: v => "Grip a wall and jump off the SAME wall again - " + v + " extra time" + (v > 1 ? "s" : "") + " before you land." },
     boots:      { name: "Boost Boots",      tiers: { common: 0.85, uncommon: 0.75, rare: 0.65, epic: 0.5 },
                   desc: v => "Boost charges " + pct(1 - v) + " faster" + (v <= 0.65 ? " and super jumps go higher." : ".") },
     hook:       { name: "Grappling Hook",   tiers: { common: { cd: 6, range: 120 }, uncommon: { cd: 4.5, range: 140 }, rare: { cd: 3.2, range: 165 }, epic: { cd: 2, range: 195 } },
-                  desc: v => "Click to fire at a platform or wall up to " + v.range + " px away and get pulled there. Cooldown " + v.cd + " s." }
+                  desc: v => "Click to fire at a platform or wall up to " + v.range + " px away and get pulled there. Cooldown " + v.cd + " s." },
+    heart:      { name: "Heart Container",  tiers: { common: 1, uncommon: 2, rare: 3, epic: 4 },
+                  desc: v => "+1 max heart and heal " + v + " heart" + (v > 1 ? "s" : "") + "." }
 };
 
 // ===== GRAPPLING HOOK =====
@@ -180,6 +196,7 @@ function applyUpgrade(key, rarity) {
         player.hookCd = 0;
         canvas.style.cursor = "crosshair";
     }
+    else if (key === "heart") { player.maxHp++; player.hp = Math.min(player.maxHp, player.hp + v); updateHearts(); Sound.play("heal"); }
     run.owned.push({ key, rarity });
 }
 
@@ -188,13 +205,26 @@ let state = "menu"; // menu | playing | shop | gameover
 let player, platforms, run, particles;
 let time = 0;
 
+// ===== ODABRANI LIK (pamti se izmedu igranja) =====
+let selectedChar = "ninja";
+try { const c = localStorage.getItem("roguetower_char"); if (c && CHARS[c]) selectedChar = c; } catch (e) { }
+function curChar() { return CHARS[selectedChar] || CHARS.ninja; }
+function curFrames() { return curChar().frames; }
+function selectChar(key) {
+    if (!CHARS[key]) return;
+    selectedChar = key;
+    try { localStorage.setItem("roguetower_char", key); } catch (e) { }
+}
+
+// gravitacija ovisi i o biomu u kojem je igrac (svemir ima nisku gravitaciju)
+function biomeGravity() { return run ? zoneBiome(zoneAtWorldY(player.y)).gravity : 1; }
 function effectiveGravity() {
-    let gr = GRAVITY;
+    let gr = GRAVITY * biomeGravity() * (curChar().gravMul || 1);
     if (run) gr *= run.stats.gravMul;
     return gr;
 }
 function adrenalineMul() { return run ? run.stats.jumpMul : 1; }
-function effectiveMaxRunSpeed() { return MAX_SPEED_RUN * adrenalineMul(); }
+function effectiveMaxRunSpeed() { return MAX_SPEED_RUN * adrenalineMul() * (curChar().speedMul || 1); }
 function runBuildTime() { return RUN_BUILD_TIME_BASE; }
 
 // ===== NOVI POKUSAJ (run) =====
@@ -208,10 +238,12 @@ function resetRun() {
         standingPlatform: null,
         facing: 1,
         touchWall: 0, wallSide: 0, wallTimer: 0, wallSpeed: 0, wallSliding: false,
-        wallJumpsLeft: MAX_WALL_JUMPS, gloveJumpsLeft: 0, lastWallJumpSide: 0, lastBounceSide: 0,
+        wallJumpsLeft: maxWallJumps(), gloveJumpsLeft: 0, lastWallJumpSide: 0, lastBounceSide: 0,
         inShopZone: false,
         boostCharge: 0, boostReady: false, boostTrail: 0, trail: [],
         hook: null, hookCd: 0,
+        hp: curChar().hp || MAX_HP, maxHp: curChar().hp || MAX_HP, invuln: 0, slowT: 0,
+        throwCd: 0, throwT: 0, gliding: false,
         animT: 0
     };
     camera = { top: -VH + 36 };
@@ -219,12 +251,14 @@ function resetRun() {
         maxHeightPx: 0, lastLandedRow: 0,
         stats: { gravMul: 1, jumpMul: 1, boostTime: 1, boostJump: 0 },
         owned: [],
-        secondWindCharges: 0,
+        secondWindCharges: curChar().secondWind || 0,   // Ludi znanstvenik krece s jednim klonom
         gloveJumps: 0,       // Climber's Gloves: skokovi s ISTOG zida po skoku
         hook: null,          // Grappling Hook: { cd, range } kad je kupljen
-        shopCount: 0, lastWasShop: false,
-        shopYs: [],         // y (svijet) gornjeg ruba svakog poda s trgovinom = granice zona
+        lastWasShop: false,
+        shopYs: [],         // y (svijet) granica zona (malo iznad mosta s trgovcem)
         zoneShown: 0,
+        arenas: [], bossCount: 0, activeArena: null, bossesBeaten: 0,
+        rowsIntoBiome: 0, kills: 0,
         highestGeneratedRow: 0,
         lastRowY: 0,
         lastCenterTile: 10
@@ -232,6 +266,14 @@ function resetRun() {
     bgChunks.clear();
     hookRequest = null;
     canvas.style.cursor = "";
+    enemies = [];
+    foeShots = [];
+    pShots = [];
+    throwReq = null;
+    boss = null;
+    hideBossBar();
+    shake = 0;
+    updateHearts();
     particles = [];
     platforms = [];
     // pod preko cijele sirine tornja - po njemu se moze slobodno trcati
@@ -242,9 +284,10 @@ function resetRun() {
 let platSeed = 1;
 function makePlatform(row, y, x, width, type) {
     const p = { row, x, y, width, type, crumbleTimer: null, removed: false, dx: 0, squash: 0, shake: 0 };
-    // pod s trgovinom pripada zoni ispod sebe; platforme iznad njega su u novoj, razrusenoj zoni
+    // izgled ovisi o biomu (zoni) u kojoj je platforma; most s trgovcem pripada zoni ispod sebe
     const zone = run ? zoneAtWorldY(y) : 0;
-    p.sprite = buildPlatformSprite(type, width, (platSeed++ * 2654435761) >>> 0, zoneRuin(zone));
+    p.zone = zone;
+    p.sprite = buildBiomePlatform(type, width, (platSeed++ * 2654435761) >>> 0, zone);
     if (type === "moving") {
         const range = 32 + Math.random() * 40;
         p.minX = Math.max(INNER_L, x - range);
@@ -268,19 +311,10 @@ function pickPlatformType(row) {
 
 function generateRow() {
     const row = run.highestGeneratedRow + 1;
-    // svakih SHOP_EVERY_M metara: pod preko cijele sirine s putujucim trgovcem
-    const nextShopY = -(run.shopCount + 1) * SHOP_EVERY_M * PIXELS_PER_METER;
-    if (run.lastRowY - 64 <= nextShopY) {
-        const y = run.lastRowY - 48;
-        run.lastRowY = y;
-        const plat = makePlatform(row, y, INNER_L, INNER_R - INNER_L, "shopfloor");
-        run.shopCount++;
-        plat.shop = { index: run.shopCount, offers: null, sold: {} };
-        run.shopYs.push(y - ZONE_GAP); // nova zona pocinje iznad znaka i kola
-        platforms.push(plat);
-        run.lastCenterTile = 14;
-        run.highestGeneratedRow = row;
-        run.lastWasShop = true;
+    // svakih BIOME_M metara: arena s bossom, a iznad nje most s trgovcem i novi biom (bosses.js)
+    const nextBossY = -(run.bossCount + 1) * BIOME_M * PIXELS_PER_METER;
+    if (run.lastRowY - 64 <= nextBossY) {
+        buildArenaRows(row);
         return;
     }
     const afterShop = run.lastWasShop;
@@ -301,6 +335,9 @@ function generateRow() {
     platforms.push(plat);
     run.lastCenterTile = xT + wT / 2;
     run.highestGeneratedRow = row;
+    // cudovista (ne neposredno ispod arene)
+    run.rowsIntoBiome++;
+    if (y - nextBossY > 170) spawnForRow(plat, plat.zone, run.rowsIntoBiome);
 }
 
 // ===== POZADINSKE DEKORACIJE (generiraju se po komadima tornja) =====
@@ -413,15 +450,26 @@ function zoneAtWorldY(y) {
 }
 
 // ===== INPUT =====
-const keys = { left: false, right: false };
+const keys = { left: false, right: false, jumpHeld: false, throwHeld: false };
 let jumpBufferTimer = 0;
+// zahtjev za bacanje oruzja: kratko se pamti ako je oruzje jos na cooldownu
+// aim = tocka u svijetu (mis) ili null (baci u smjeru pogleda)
+let throwReq = null;
+function requestThrow(aim) { throwReq = { t: 0.2, aim: aim || null }; }
+const isJumpKey = (k) => k === " " || k === "ArrowUp" || k === "w" || k === "W";
+const isThrowKey = (k) => k === "f" || k === "F" || k === "j" || k === "J" || k === "x" || k === "X";
 
 window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
-    if (e.key === " " || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+    if (isJumpKey(e.key)) {
         if (!e.repeat) jumpBufferTimer = JUMP_BUFFER;
+        keys.jumpHeld = true;
         if (state === "playing") e.preventDefault();
+    }
+    if (isThrowKey(e.key) && state === "playing") {
+        if (!e.repeat) requestThrow(null);
+        keys.throwHeld = true;
     }
 });
 // ----- zvuk: tipka M ili gumb u kutu ukljucuje/iskljucuje -----
@@ -437,13 +485,16 @@ refreshSoundBtn();
 // klik na obicne gumbe u izbornicima
 document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("button");
-    if (b && b !== btnSound && !b.classList.contains("ucard") && !b.classList.contains("tbtn") && b.id !== "btnStart" && b.id !== "btnRetry") Sound.play("click");
+    if (b && b !== btnSound && !b.classList.contains("ucard") && !b.classList.contains("ccard") && !b.classList.contains("tbtn") && b.id !== "btnRetry") Sound.play("click");
 });
 
 window.addEventListener("keyup", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+    if (isJumpKey(e.key)) keys.jumpHeld = false;
+    if (isThrowKey(e.key)) keys.throwHeld = false;
 });
+window.addEventListener("blur", () => { keys.left = keys.right = keys.jumpHeld = keys.throwHeld = false; });
 
 function bindTouchButton(el, onDown, onUp) {
     el.addEventListener("touchstart", (e) => { e.preventDefault(); onDown(); }, { passive: false });
@@ -455,9 +506,10 @@ function bindTouchButton(el, onDown, onUp) {
 
 bindTouchButton(document.getElementById("btnLeft"), () => keys.left = true, () => keys.left = false);
 bindTouchButton(document.getElementById("btnRight"), () => keys.right = true, () => keys.right = false);
-bindTouchButton(document.getElementById("btnJump"), () => jumpBufferTimer = JUMP_BUFFER);
+bindTouchButton(document.getElementById("btnJump"), () => { jumpBufferTimer = JUMP_BUFFER; keys.jumpHeld = true; }, () => keys.jumpHeld = false);
+bindTouchButton(document.getElementById("btnThrow"), () => { requestThrow(null); keys.throwHeld = true; }, () => keys.throwHeld = false);
 
-// ----- grappling hook: klik misem (ili dodir) na ekran ispaljuje kuku prema toj tocki -----
+// ----- mis: lijevi klik = kuka (ako je imas) ili bacanje, desni klik = bacanje prema misu -----
 let hookRequest = null;
 const mouse = { x: -999, y: -999, inside: false };   // u koordinatama pixel-buffera
 function screenToBuffer(e) {
@@ -470,18 +522,23 @@ canvas.addEventListener("pointermove", (e) => {
 });
 canvas.addEventListener("pointerleave", () => { mouse.inside = false; });
 canvas.addEventListener("pointerdown", (e) => {
-    if (state !== "playing" || !run || !run.hook) return;
-    if (e.button !== undefined && e.button !== 0) return;
+    if (state !== "playing" || !run) return;
+    const btn = e.button === undefined ? 0 : e.button;
+    if (btn !== 0 && btn !== 2) return;
     e.preventDefault();
     const b = screenToBuffer(e);
     mouse.x = b.x; mouse.y = b.y;
     // tocka u svijetu (koordinate tornja)
-    hookRequest = { x: b.x - OX, y: b.y + Math.round(camera.top) };
+    const target = { x: b.x - OX, y: b.y + Math.round(camera.top) };
+    if (btn === 0 && run.hook) hookRequest = target;
+    else requestThrow(target);
 });
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // ===== UI / EKRANI =====
 const screens = {
     main: document.getElementById("screen-main"),
+    chars: document.getElementById("screen-chars"),
     runshop: document.getElementById("screen-runshop"),
     how: document.getElementById("screen-how"),
     gameover: document.getElementById("screen-gameover")
@@ -517,9 +574,13 @@ function goMainMenu() {
     showScreen("main");
 }
 
+const btnThrow = document.getElementById("btnThrow");
+const weaponIcons = {};
 function startRun() {
     state = "playing";
     resetRun();
+    jumpBufferTimer = 0;
+    keys.jumpHeld = keys.throwHeld = false;
     Sound.play("start");
     Sound.restartTheme("castle");
     Sound.duck(false);
@@ -527,6 +588,70 @@ function startRun() {
     hud.hidden = false;
     touchControls.hidden = !isTouchDevice();
     hudRelic.hidden = true;
+    canvas.style.cursor = "crosshair";                // nisan za bacanje misem
+    // dodirni gumb za bacanje prikazuje oruzje odabranog lika
+    const wk = curChar().weapon;
+    if (!weaponIcons[wk]) weaponIcons[wk] = weaponIconURL(wk);
+    btnThrow.style.setProperty("--weapon-icon", "url(" + weaponIcons[wk] + ")");
+}
+
+// ===== ODABIR LIKA (prije svakog novog uspona iz glavnog izbornika) =====
+const charList = document.getElementById("charList");
+let charCards = [];          // { el, q, key }
+let charFocus = 0;
+function buildCharCards() {
+    charList.innerHTML = "";
+    charCards = CHAR_ORDER.map((key, i) => {
+        const ch = CHARS[key];
+        const el = document.createElement("button");
+        el.className = "ccard";
+        el.style.setProperty("--cc", ch.color);
+        const cv = document.createElement("canvas");
+        cv.width = PREVIEW_W; cv.height = PREVIEW_H;
+        cv.className = "ccard-art";
+        el.appendChild(cv);
+        el.insertAdjacentHTML("beforeend",
+            '<span class="ccard-name">' + ch.name + "</span>" +
+            '<span class="ccard-weapon">' + ch.weaponText + "</span>" +
+            '<span class="ccard-trait">' + ch.traitText + "</span>");
+        el.addEventListener("mouseenter", () => focusChar(i));
+        el.addEventListener("focus", () => focusChar(i));
+        el.addEventListener("click", () => pickChar(i));
+        charList.appendChild(el);
+        return { el, q: cv.getContext("2d"), key };
+    });
+}
+function focusChar(i, withSound) {
+    const n = charCards.length;
+    const next = ((i % n) + n) % n;
+    if (withSound && next !== charFocus) Sound.play("click");
+    charFocus = next;
+    charCards.forEach((c, j) => c.el.classList.toggle("sel", j === charFocus));
+}
+function pickChar(i) {
+    if (!charScreenOpen()) return;                     // sprijeci dvostruki start (Enter + klik)
+    selectChar(charCards[i].key);
+    startRun();
+}
+function openCharSelect() {
+    if (!charCards.length) buildCharCards();
+    charFocus = Math.max(0, CHAR_ORDER.indexOf(selectedChar));
+    charCards.forEach((c, j) => c.el.classList.toggle("sel", j === charFocus));
+    showScreen("chars");
+}
+function charScreenOpen() { return screens.chars.classList.contains("show"); }
+function animateCharCards() {
+    charCards.forEach((c, i) => drawCharPreview(c.q, c.key, time + i * 0.37, i === charFocus));
+}
+window.addEventListener("keydown", (e) => {
+    if (!charScreenOpen() || !charCards.length) return;
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") { focusChar(charFocus - 1, true); e.preventDefault(); }
+    else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") { focusChar(charFocus + 1, true); e.preventDefault(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickChar(charFocus); }
+    else if (e.key === "Escape") closeCharSelect();
+});
+function closeCharSelect() {
+    if (state === "menu") showScreen("main"); else goMainMenu();
 }
 
 function endRun() {
@@ -540,15 +665,21 @@ function endRun() {
 
     document.getElementById("finalHeight").textContent = heightM;
     document.getElementById("finalUpgrades").textContent = run.owned.length;
+    document.getElementById("finalBosses").textContent = run.bossesBeaten || 0;
+    document.getElementById("finalKills").textContent = run.kills || 0;
     document.getElementById("newRecord").hidden = !isRecord;
 
+    boss = null;
+    hideBossBar();
     hud.hidden = true;
     touchControls.hidden = true;
     showScreen("gameover");
 }
 
-document.getElementById("btnStart").addEventListener("click", startRun);
-document.getElementById("btnRetry").addEventListener("click", startRun);
+document.getElementById("btnStart").addEventListener("click", openCharSelect);
+document.getElementById("btnRetry").addEventListener("click", startRun);              // isti lik
+document.getElementById("btnChangeChar").addEventListener("click", openCharSelect);
+document.getElementById("btnCharsBack").addEventListener("click", closeCharSelect);
 document.getElementById("btnGoMain").addEventListener("click", goMainMenu);
 document.getElementById("btnHow").addEventListener("click", () => showScreen("how"));
 document.getElementById("btnHowBack").addEventListener("click", () => showScreen("main"));
@@ -596,7 +727,7 @@ function updateRelicHud() {
     hudRelic.innerHTML = parts.join('<span class="hud-sep"> | </span>');
 }
 
-function maxWallJumps() { return MAX_WALL_JUMPS; }
+function maxWallJumps() { return MAX_WALL_JUMPS + (curChar().wallBonus || 0); }
 
 // ===== TRGOVINA U TORNJU (putujuci trgovac): 3 kartice, bira se jedna =====
 let activeShop = null;
@@ -621,6 +752,9 @@ function openRunShop(plat) {
         shop.chosen = -1;
     }
     activeShop = shop;
+    document.getElementById("runShopGreet").textContent = "\"Long climb, " + (curChar().greet || "little hero") + "? Take a gift for the road...\"";
+    keys.jumpHeld = keys.throwHeld = false;
+    throwReq = null;
     state = "shop";
     keys.left = keys.right = false;
     jumpBufferTimer = 0;
@@ -725,7 +859,7 @@ function drawUpgradeIcon(q, key, rarity, t) {
         }
     } else if (key === "secondwind") {
         const ph = (t * 0.5) % 1;
-        q.drawImage(NINJA_FRAMES.idle0.r, 12, 22);
+        q.drawImage(curFrames().idle0.r, 12, 22);
         q.globalAlpha = 1 - ph;
         q.drawImage(ninjaSilhouette("jump", "r"), 12, Math.round(22 - ph * 26));
         q.globalAlpha = 1;
@@ -743,7 +877,7 @@ function drawUpgradeIcon(q, key, rarity, t) {
         const x = 8 + hop * 5;
         const y = 18 - hop * 6;
         const grip = ph < 0.2 || ph > 0.85;
-        q.drawImage(grip ? NINJA_FRAMES.wall.r : NINJA_FRAMES.jump.l, Math.round(x - 3), Math.round(y - 2));
+        q.drawImage(grip ? curFrames().wall.r : curFrames().jump.l, Math.round(x - 3), Math.round(y - 2));
         if (grip) for (let i = 0; i < 3; i++) pxl(9, y + 4 + i * 3, i % 2 ? "#e8c070" : "#c9a24a");
         for (let i = 0; i < 3; i++) pxl(20 + i * 5, (t * 25 + i * 13) % 40, "rgba(200,205,215,0.4)");
     } else if (key === "boots") {
@@ -751,7 +885,7 @@ function drawUpgradeIcon(q, key, rarity, t) {
         const charge = Math.min(1, ph / 0.6);
         const jumping = ph > 0.6;
         const jy = jumping ? -Math.sin((ph - 0.6) / 0.4 * Math.PI) * 16 : 0;
-        const fr = jumping ? NINJA_FRAMES.jump.r : NINJA_FRAMES["run" + (Math.floor(t * 12) % 4)].r;
+        const fr = jumping ? curFrames().jump.r : curFrames()["run" + (Math.floor(t * 12) % 4)].r;
         if (jumping) { q.globalAlpha = 0.4; q.drawImage(ninjaSilhouette("jump", "r"), 12, Math.round(18 - jy * 0.5 + 6)); q.globalAlpha = 1; }
         q.drawImage(fr, 12, Math.round(18 + jy));
         for (let i = 0; i < 4; i++) { q.fillStyle = "rgba(180,184,192,0.5)"; q.fillRect(Math.round(((t * 60 + i * 11) % 40) * -1 + 40), 22 + i * 3, 4, 1); }
@@ -773,7 +907,16 @@ function drawUpgradeIcon(q, key, rarity, t) {
             for (let i = 0; i <= L; i++) pxl(sx0 + ddx * i / L, sy0 + ddy * i / L, (Math.floor(i / 2) % 2) ? "#8a6a40" : "#c9a46a");
             q.fillStyle = "#c3c8d0"; q.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3);
         }
-        q.drawImage(ph < 0.3 ? NINJA_FRAMES.idle0.r : NINJA_FRAMES.jump.r, Math.round(nx - 3), Math.round(ny - 2));
+        q.drawImage(ph < 0.3 ? curFrames().idle0.r : curFrames().jump.r, Math.round(nx - 3), Math.round(ny - 2));
+    } else if (key === "heart") {
+        // srce koje kuca, s iskricama oko sebe
+        const beat = Math.sin(t * 6) > 0.6 ? 3 : 2;
+        const w = HEART_FULL.width * beat, h = HEART_FULL.height * beat;
+        q.drawImage(HEART_FULL, Math.round(20 - w / 2), Math.round(20 - h / 2), w, h);
+        for (let i = 0; i < 5; i++) {
+            const a = t * 2 + i * 1.26, r = 14 + Math.sin(t * 3 + i) * 2;
+            if ((Math.floor(t * 6) + i) % 2) pxl(20 + Math.cos(a) * r, 20 + Math.sin(a) * r, i % 2 ? "#ffb0b0" : "#ffffff");
+        }
     }
     // obrub u boji rijetkosti
     q.strokeStyle = col; q.lineWidth = 1; q.globalAlpha = 0.6; q.strokeRect(0.5, 0.5, 39, 39); q.globalAlpha = 1;
@@ -850,6 +993,7 @@ function frame(t) {
     else updateAmbient(dt);
     render();
     if (state === "shop") animateShopCards();
+    else if (charCards.length && charScreenOpen()) animateCharCards();
     requestAnimationFrame(frame);
 }
 
@@ -904,7 +1048,8 @@ function update(dt) {
         if (dir === player.runDir) player.runTime += dt;
         else { player.runDir = dir; player.runTime = 0; }
         const speedT = Math.min(1, player.runTime / runBuildTime());
-        const maxSpeed = MAX_SPEED_BASE + (effectiveMaxRunSpeed() - MAX_SPEED_BASE) * speedT;
+        // paukova mreza usporava
+        const maxSpeed = (MAX_SPEED_BASE + (effectiveMaxRunSpeed() - MAX_SPEED_BASE) * speedT) * (player.slowT > 0 ? 0.55 : 1);
         const before = Math.abs(player.vx);
         if (Math.sign(player.vx) === -dir) player.vx += dir * MOVE_DECEL * dt * (grounded ? 1 : 0.6);
         player.vx += dir * MOVE_ACCEL * (grounded ? 1 : AIR_CONTROL) * dt;
@@ -934,7 +1079,7 @@ function update(dt) {
 
     if (jumpBufferTimer > 0) {
         if (player.coyote > 0) {
-            let v = (JUMP_V + Math.abs(player.vx) * JUMP_SPEED_BONUS) * adrenalineMul();
+            let v = (JUMP_V + Math.abs(player.vx) * JUMP_SPEED_BONUS) * adrenalineMul() * (player.slowT > 0 ? 0.85 : 1);
             Sound.play(player.boostReady ? "boostJump" : "jump");
             if (player.boostReady) {
                 // BOOST skok
@@ -984,7 +1129,14 @@ function update(dt) {
     }
 
     // --- gravitacija i klizanje niz zid ---
-    if (!hooking) player.vy = Math.min(MAX_FALL, player.vy + effectiveGravity() * dt);
+    if (!hooking) player.vy = Math.min(MAX_FALL * (biomeGravity() < 1 ? 0.75 : 1), player.vy + effectiveGravity() * dt);
+    // Kapetan Skoro: drzanjem skoka dok pada lebdi na plastu
+    player.gliding = false;
+    if (curChar().glide && !hooking && !player.onGround && keys.jumpHeld && player.vy > GLIDE_FALL) {
+        player.vy = Math.max(GLIDE_FALL, player.vy - 1700 * dt);     // plast brzo zakoci pad, pa lagano lebdi
+        player.gliding = true;
+        if (Math.random() < 0.25) spawn(player.x + PLAYER_W / 2 - player.facing * 5, player.y + 8, 1, { col: ["#e8582a", "#ffb030"], speed: 12, angle: -Math.PI / 2, spread: 1.2, life: 0.35 });
+    }
     player.wallSliding = false;
     if (!hooking && !player.onGround && player.touchWall !== 0 && dir === player.touchWall && player.vy > WALL_SLIDE_MAX) {
         player.vy = WALL_SLIDE_MAX;
@@ -993,13 +1145,27 @@ function update(dt) {
     }
 
     player.prevY = player.y;
-    player.x += player.vx * dt;
+    // vjetar (Vjetric, Kralj Oluje) gura neovisno o trcanju; izvori ga postavljaju svaki frame
+    const windX = player.windX || 0;
+    player.windX = 0;
+    player.x += (player.vx + windX) * dt;
     player.y += player.vy * dt;
 
     // --- zidovi tornja: odbijanje ---
     player.touchWall = 0;
     if (player.x < INNER_L) { player.x = INNER_L; hitWall(-1); }
     else if (player.x + PLAYER_W > INNER_R) { player.x = INNER_R - PLAYER_W; hitWall(1); }
+
+    // --- zapecaceni most iznad arene je strop dok boss ne padne ---
+    for (const a of run.arenas) {
+        if (!a.bridge.sealed) continue;
+        const under = a.bridge.y + 15;
+        if (player.y < under && player.prevY >= under - 1 && player.y + PLAYER_H > a.bridge.y) {
+            player.y = under;
+            if (player.vy < 0) { player.vy = 0; Sound.play("clank"); }
+            if (player.hook) player.hook = null;
+        }
+    }
 
     // --- slijetanje (platforme su prohodne odozdo) ---
     const wasGround = player.onGround;
@@ -1022,11 +1188,26 @@ function update(dt) {
 
     updateBoost(dt);
 
+    // --- cudovista, boss i arena ---
+    if (player.invuln > 0) player.invuln -= dt;
+    if (player.slowT > 0) player.slowT -= dt;
+    checkArenaStart();
+    updateEnemies(dt);
+    updateBoss(dt);
+    // --- oruzje: bacanje (tipka, klik, dodir) i projektili ---
+    if (throwReq) {
+        throwReq.t -= dt;
+        if (player.throwCd <= 0) { throwWeapon(throwReq.aim); throwReq = null; }
+        else if (throwReq.t <= 0) throwReq = null;
+    } else if (keys.throwHeld && player.throwCd <= 0) throwWeapon(null);
+    updatePlayerShots(dt);
+    if (player.hp <= 0 && !playerDown()) return;
+
     // --- polozaj igraca (za trgovca) ---
     const pcx = player.x + PLAYER_W / 2, pcy = player.y + PLAYER_H / 2;
 
     // --- trgovac: ulazak do kola otvara trgovinu (ponovno tek kad izades pa se vratis) ---
-    const shopPlat = platforms.find(p => p.shop && Math.abs(p.y - (player.y + PLAYER_H)) < 40);
+    const shopPlat = platforms.find(p => p.shop && !p.sealed && Math.abs(p.y - (player.y + PLAYER_H)) < 40);
     const inShop = !!shopPlat && pcx > SHOP_ZONE_X0 && pcx < SHOP_ZONE_X1;
     if (inShop && !player.inShopZone && player.onGround) {
         player.inShopZone = true;
@@ -1035,31 +1216,27 @@ function update(dt) {
     }
     if (!inShop) player.inShopZone = false;
 
-    // --- nova zona: natpis kad se prvi put popnes iznad trgovine ---
+    // --- novi biom: natpis i glazba kad se prvi put popnes iznad trgovca ---
     const zNow = zoneAtWorldY(player.y + PLAYER_H - 1);
     if (zNow > run.zoneShown && player.onGround) {
         run.zoneShown = zNow;
-        showBanner("~ " + ZONE_NAMES[Math.min(ZONE_NAMES.length - 1, zNow)] + " ~");
+        showBanner("~ " + zoneTitle(zNow) + " ~");
         Sound.play("zone");
-        Sound.setTheme("ruins");
+        Sound.setTheme(zoneBiome(zNow).music);
     }
 
-    // --- pepeo i zar koji padaju kroz razruseni toranj ---
+    // --- ambijent bioma: pepeo, zar, vjetar, svemirska prasina ---
     const zTop = zoneAtWorldY(camera.top);
-    if (zTop > 0 && Math.random() < 0.25 + 0.1 * zoneLevel(zTop)) {
-        const ember = Math.random() < 0.15;
-        particles.push({
-            x: INNER_L + Math.random() * (INNER_R - INNER_L), y: camera.top - 2,
-            vx: (Math.random() - 0.5) * 14, vy: 12 + Math.random() * 22,
-            life: 9, max: 9, grav: 0, size: 1,
-            col: ember ? (Math.random() < 0.5 ? "#ff7a3a" : "#ffb04a") : (Math.random() < 0.5 ? "#5a5860" : "#3e3c44")
-        });
-    }
+    biomeAmbient(zoneBiome(zTop).key, zoneLoop(zTop), dt);
 
-    // --- visina / kamera ---
+    // --- visina / kamera (u borbi s bossom kamera je zakljucana na arenu) ---
     const heightPx = -player.y;
     if (heightPx > run.maxHeightPx) run.maxHeightPx = heightPx;
-    camera.top = Math.min(camera.top, player.y - VH * 0.42);
+    if (boss && run.activeArena) {
+        const target = run.activeArena.floorY - VH + 26;
+        camera.top += (target - camera.top) * Math.min(1, dt * 3);
+    } else camera.top = Math.min(camera.top, player.y - VH * 0.42);
+    if (shake > 0) shake -= dt;
 
     while (run.lastRowY > camera.top - 300) generateRow();
     const cleanupY = camera.top + VH + 200;
@@ -1072,24 +1249,7 @@ function update(dt) {
     // --- smrt: pao ispod ekrana ---
     if (player.y > camera.top + VH + 24) {
         if (run.secondWindCharges > 0) {
-            run.secondWindCharges--;
-            Sound.play("secondWind");
-            updateRelicHud();
-            let best = null, bestDist = Infinity;
-            platforms.forEach(p => {
-                if (p.removed) return;
-                const d = Math.abs(p.y - camera.top - VH * 0.5);
-                if (d < bestDist) { bestDist = d; best = p; }
-            });
-            if (best) {
-                player.x = Math.max(INNER_L, Math.min(INNER_R - PLAYER_W, best.x + best.width / 2 - PLAYER_W / 2));
-                player.y = best.y - PLAYER_H - 4;
-            }
-            player.vy = -JUMP_V * 1.2;
-            player.hook = null;
-            player.vx = 0;
-            player.onGround = false;
-            spawn(player.x + PLAYER_W / 2, player.y + PLAYER_H / 2, 16, { col: ["#a7f3d0", "#ffffff"], speed: 60, spread: 6.3, life: 0.6 });
+            useSecondWind(true);
         } else {
             endRun();
             return;
@@ -1097,6 +1257,70 @@ function update(dt) {
     }
 
     hudHeight.textContent = Math.floor(run.maxHeightPx / PIXELS_PER_METER);
+}
+
+// Second Wind spasi od smrti: kod pada te baci natrag na platformu, kod gubitka srca vrati 1 srce
+function useSecondWind(fromFall) {
+    run.secondWindCharges--;
+    Sound.play("secondWind");
+    updateRelicHud();
+    if (fromFall) {
+        let best = null, bestDist = Infinity;
+        platforms.forEach(p => {
+            if (p.removed || p.sealed || p.lava) return;
+            const d = Math.abs(p.y - camera.top - VH * 0.5);
+            if (d < bestDist) { bestDist = d; best = p; }
+        });
+        if (best) {
+            player.x = Math.max(INNER_L, Math.min(INNER_R - PLAYER_W, best.x + best.width / 2 - PLAYER_W / 2));
+            player.y = best.y - PLAYER_H - 4;
+        }
+        player.vy = -JUMP_V * 1.2;
+        player.vx = 0;
+    }
+    player.hp = Math.max(player.hp, 1);
+    player.invuln = 2;
+    player.hook = null;
+    player.onGround = false;
+    updateHearts();
+    spawn(player.x + PLAYER_W / 2, player.y + PLAYER_H / 2, 16, { col: ["#a7f3d0", "#ffffff"], speed: 60, spread: 6.3, life: 0.6 });
+}
+
+// igrac je ostao bez srca: Second Wind ili kraj (vraca true ako igra ide dalje)
+function playerDown() {
+    if (run.secondWindCharges > 0) { useSecondWind(false); return true; }
+    endRun();
+    return false;
+}
+
+// ===== SRCA, OZLJEDE I TRESENJE EKRANA =====
+let shake = 0;
+function shakeScreen(t) { shake = Math.max(shake, t); }
+
+// ozljeda igraca; vraca true ako je udarac prosao (nije bilo neranjivosti)
+function hurtPlayer(dmg, srcX) {
+    if (state !== "playing" || player.invuln > 0 || player.hp <= 0) return false;
+    player.hp -= dmg;
+    player.invuln = INVULN_TIME;
+    const dir = Math.sign(player.x + PLAYER_W / 2 - srcX) || -player.facing;
+    player.vx = dir * 170;
+    player.vy = Math.min(player.vy, -230);
+    player.onGround = false;
+    player.standingPlatform = null;
+    if (player.hook) { player.hook = null; player.hookCd = run.hook ? run.hook.cd * 0.5 : 0; }
+    Sound.play("hurt");
+    shakeScreen(0.25);
+    spawn(player.x + PLAYER_W / 2, player.y + PLAYER_H / 2, 12, { col: ["#ff3a3a", "#ff8a8a", "#ffffff"], speed: 60, spread: 6.3, life: 0.45 });
+    updateHearts();
+    return true;
+}
+
+const hudHearts = document.getElementById("hudHearts");
+function updateHearts() {
+    if (!player) return;
+    let html = "";
+    for (let i = 0; i < player.maxHp; i++) html += '<span class="heart' + (i < player.hp ? "" : " empty") + '"></span>';
+    hudHearts.innerHTML = html;
 }
 
 function hookAnchor(h) {
@@ -1151,8 +1375,8 @@ function updateHook(dt) {
                 return false;
             }
             const hit = platforms.find(p => !p.removed && h.x >= p.x && h.x <= p.x + p.width && h.y >= p.y && h.y <= p.y + 12);
-            if (hit) { attachHook(h, hit); return false; }
-            if (h.dist >= run.hook.range) {                       // promasaj - kraci cooldown
+            if (hit && !hit.sealed && !hit.lava) { attachHook(h, hit); return false; }
+            if (h.dist >= run.hook.range || (hit && (hit.sealed || hit.lava))) {   // promasaj - kraci cooldown
                 player.hook = null;
                 player.hookCd = run.hook.cd * 0.35;
                 Sound.play("hookMiss");
@@ -1228,6 +1452,13 @@ function landOn(p, wasGround, fallSpeed) {
     // ali ne u prvom trenutku kad se kuka tek zakacila dok jos stojis na tlu
     if (player.hook && player.hook.state === "attached" && player.hook.t > 0.1) releaseHook();
     player.y = p.y - PLAYER_H;
+    if (p.lava) {                                    // pod arene Lavnog Crva je lava: ozljedi i baci uvis
+        hurtPlayer(1, player.x + PLAYER_W / 2 + (Math.random() - 0.5));
+        player.vy = -430;
+        player.onGround = false;
+        spawn(player.x + PLAYER_W / 2, p.y, 10, { col: ["#ffd27a", "#ff6a1a"], speed: 60, spread: 2, life: 0.4, grav: 200 });
+        return;
+    }
     player.wallJumpsLeft = maxWallJumps();
     player.gloveJumpsLeft = run.gloveJumps;
     player.lastWallJumpSide = 0;
@@ -1263,7 +1494,8 @@ function landOn(p, wasGround, fallSpeed) {
 // ===== CRTANJE =====
 function render() {
     if (!player) return;
-    const camY = Math.round(camera.top);
+    const shakeOff = shake > 0 ? Math.round((Math.random() - 0.5) * 5) : 0;
+    const camY = Math.round(camera.top) + shakeOff;
     const bgCam = Math.round(camera.top * BG_PARALLAX);
 
     // --- pozadina po zonama: iznad svakog poda s trgovinom toranj je tamniji i razruseniji.
@@ -1288,14 +1520,18 @@ function render() {
         g.restore();
     });
 
-    // --- razbijena greda na granici zona ---
-    run.shopYs.forEach(b => {
+    // --- razbijena greda na granici zona (u stilu bioma iznad nje) ---
+    run.shopYs.forEach((b, i) => {
         const sy = Math.round(b) - camY;
-        if (sy > -30 && sy < VH + 30) g.drawImage(ZONE_BEAM, OX + INNER_L, sy - ZONE_BEAM.offY);
+        if (sy < -30 || sy > VH + 30) return;
+        const bz = zoneBiome(i + 1).key;
+        const beam = (bz === "castle" || bz === "ruins") ? ZONE_BEAM : biomeTextures(bz).beam;
+        g.drawImage(beam, OX + INNER_L, sy - ZONE_BEAM.offY);
     });
 
     // --- trgovac s kolima, konjem i neonskim znakom ---
     platforms.forEach(p => { if (p.shop) drawShopScene(p, camY); });
+    drawArenaSeal(camY);
 
     // --- oznake visine na lijevom stupu ---
     platforms.forEach(p => {
@@ -1318,9 +1554,17 @@ function render() {
         if (sy < -40 || sy > VH + 4) return;
         let sx = OX + Math.round(p.x);
         if (p.type === "crumbling" && p.crumbleTimer !== null) sx += Math.round(Math.sin(time * 70) * 1);
-        if (p.type === "moving") drawChains(sx, sy, p.width);
+        if (p.type === "moving") drawChains(sx, sy, p.width, p.sprite.theme);
         const img = (p.type === "bouncy" && p.squash > 0) ? p.sprite.img2 : p.sprite.img;
         g.drawImage(img, sx, sy - PLAT_TOP);
+        if (p.burning > 0) {                         // platforma koju je zapalio Lavni Crv
+            for (let x = 2; x < p.width - 2; x += 3) {
+                const h = 3 + Math.round((Math.sin(time * 18 + x) + 1) * 2);
+                R(g, sx + x, sy - h, 2, h, (x + Math.floor(time * 20)) % 6 < 3 ? "#ffd27a" : "#ff6a1a");
+            }
+            glowsDraw(GLOW_LAVA, sx + p.width / 2, sy - 2, 0.6);
+        }
+        if (p.cratered) { R(g, sx + p.width / 2 - 5, sy, 10, 3, "#1a1010"); P(g, sx + p.width / 2 - 2, sy + 1, "#ff6a1a"); }
         if (img.lanternX !== undefined) {
             glowsDraw(GLOW_CANDLE, sx + img.lanternX, sy - PLAT_TOP + img.lanternY, 0.3 + Math.sin(time * 6 + p.row) * 0.04);
         }
@@ -1329,11 +1573,18 @@ function render() {
         }
     });
 
+    drawArenaLava(camY);
+
+    // --- cudovista i boss (tijela iza igraca) ---
+    drawEnemies(camY, 0);
+    drawBoss(camY, 0);
+
     // --- uze i kuka ---
     drawHook(camY);
 
-    // --- igrac (ninja) ---
+    // --- igrac i njegovo oruzje ---
     drawPlayer(camY);
+    drawPlayerShots(camY);
 
     // --- nisan za kuku ---
     drawCrosshair(camY);
@@ -1342,9 +1593,13 @@ function render() {
     particles.forEach(p => {
         g.globalAlpha = Math.min(1, p.life / p.max * 1.5);
         g.fillStyle = p.col;
-        g.fillRect(OX + Math.round(p.x), Math.round(p.y) - camY, p.size, p.size);
+        g.fillRect(OX + Math.round(p.x), Math.round(p.y) - camY, p.len || p.size, p.size);
     });
     g.globalAlpha = 1;
+
+    // --- upozorenja i projektili (uvijek na vrhu, da se jasno vide) ---
+    drawEnemies(camY, 1);
+    drawBoss(camY, 1);
 
     // --- atmosfera ---
     g.drawImage(vignette, 0, 0);
@@ -1353,7 +1608,36 @@ function render() {
     ctx.drawImage(buf, 0, 0, VW * SCALE, VH * SCALE);
 }
 
+function drawPillars(pL, pR, camY, dark, shadow) {
+    const PH = pL.height;
+    const py0 = -(((camY % PH) + PH) % PH);
+    for (let y = py0; y < VH; y += PH) {
+        g.drawImage(pL, OX, y);
+        g.drawImage(pR, OX + INNER_R, y);
+    }
+    if (dark > 0) {
+        g.fillStyle = "rgba(4,2,6," + (dark * 0.9) + ")";
+        g.fillRect(OX, 0, INNER_L, VH);
+        g.fillRect(OX + INNER_R, 0, WALL, VH);
+    }
+    [0.32, 0.2, 0.1, 0.05].forEach((a, i) => {
+        g.fillStyle = "rgba(0,0,0," + (a * shadow) + ")";
+        g.fillRect(OX + INNER_L + i, 0, 1, VH);
+        g.fillRect(OX + INNER_R - 1 - i, 0, 1, VH);
+    });
+}
+
 function drawBackground(zone, camY, bgCam) {
+    const bio = zoneBiome(zone).key;
+    if (bio !== "castle" && bio !== "ruins") {               // vulkan, oblaci, svemir (biomes.js)
+        drawBiomeScene(bio, zoneLoop(zone), camY);
+        g.fillStyle = "rgba(6,6,10," + outsideShade(bio) + ")";
+        g.fillRect(0, 0, OX, VH);
+        g.fillRect(OX + TOWER_W, 0, VW - OX - TOWER_W, VH);
+        const bt = biomeTextures(bio);
+        drawPillars(bt.pillarL, bt.pillarR, camY, Math.min(0.3, 0.08 * zoneLoop(zone)), bio === "clouds" ? 0.4 : 1);
+        return;
+    }
     const tex = zoneTex(zone);
     const zl = zoneLevel(zone);
     // zid u pozadini (cigla)
@@ -1382,22 +1666,7 @@ function drawBackground(zone, camY, bgCam) {
     g.fillRect(OX + TOWER_W, 0, VW - OX - TOWER_W, VH);
 
     // zidovi tornja (stupovi)
-    const PH = tex.pillarL.height;
-    const py0 = -(((camY % PH) + PH) % PH);
-    for (let y = py0; y < VH; y += PH) {
-        g.drawImage(tex.pillarL, OX, y);
-        g.drawImage(tex.pillarR, OX + INNER_R, y);
-    }
-    if (dark > 0) {
-        g.fillStyle = "rgba(4,2,6," + (dark * 0.9) + ")";
-        g.fillRect(OX, 0, INNER_L, VH);
-        g.fillRect(OX + INNER_R, 0, WALL, VH);
-    }
-    [0.32, 0.2, 0.1, 0.05].forEach((a, i) => {
-        g.fillStyle = "rgba(0,0,0," + a + ")";
-        g.fillRect(OX + INNER_L + i, 0, 1, VH);
-        g.fillRect(OX + INNER_R - 1 - i, 0, 1, VH);
-    });
+    drawPillars(tex.pillarL, tex.pillarR, camY, dark, 1);
 }
 
 // Putujuci trgovac: neonska strelica "SHOP" (Las Vegas stil) pokazuje prema kolima.
@@ -1536,7 +1805,20 @@ function drawBgItem(it, bgCam, glows) {
     if (it.web) g.drawImage(it.web.img, OX + it.web.x, it.web.y - bgCam);
 }
 
-function drawChains(sx, sy, w) {
+function drawChains(sx, sy, w, theme) {
+    if (theme === "space") {                         // lebdeca platforma s potisnicima
+        [sx + 4, sx + w - 5].forEach(cx => {
+            const fl = 2 + Math.round(Math.random() * 3);
+            R(g, cx - 1, sy + 13, 3, 2, "#4a587a");
+            R(g, cx, sy + 15, 1, fl, "#7ff6ff"); P(g, cx, sy + 15 + fl, "#ffffff");
+            glowsDraw(GLOW_CYAN, cx, sy + 17, 0.35);
+        });
+        return;
+    }
+    if (theme === "clouds") {                        // splav na uzetima
+        [sx + 4, sx + w - 5].forEach(cx => { for (let y = sy - 4; y > -4; y -= 2) P(g, cx, y, (y % 4) ? "#c8a47a" : "#8a6a4a"); });
+        return;
+    }
     [sx + 4, sx + w - 5].forEach(cx => {
         for (let y = sy - 6; y > -6; y -= 4) {
             g.fillStyle = "#2b2e35"; g.fillRect(cx - 1, y - 3, 3, 4);
@@ -1566,7 +1848,7 @@ function drawPlayer(camY) {
         key = "fall" + (Math.floor(p.animT * 10) % 2);
     }
     const fk = facing < 0 ? "l" : "r";
-    const spr = NINJA_FRAMES[key][fk];
+    const spr = curFrames()[key][fk];
     const sx = OX + Math.round(p.x) - 3;
     const sy = Math.round(p.y) - camY - 2;
 
@@ -1583,7 +1865,14 @@ function drawPlayer(camY) {
     }
     // mala sjena na platformi
     if (p.onGround) { g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(sx + 4, sy + 16, 8, 1); }
-    g.drawImage(spr, sx, sy);
+    // nakon udarca ninja trepce dok je neranjiv
+    if (!(p.invuln > 0 && Math.floor(time * 16) % 2 === 0)) g.drawImage(spr, sx, sy);
+    if (p.slowT > 0) {                               // paukova mreza na ninji
+        g.globalAlpha = Math.min(1, p.slowT);
+        line(g, sx + 3, sy + 3, sx + 12, sy + 14, "#eef2f8"); line(g, sx + 12, sy + 3, sx + 3, sy + 14, "#eef2f8");
+        line(g, sx + 2, sy + 9, sx + 13, sy + 9, "#cfd6e2");
+        g.globalAlpha = 1;
+    }
     if (p.boostReady && Math.floor(time * 10) % 2 === 0) {
         // bljesak obruba dok je boost spreman
         g.globalAlpha = 0.35;
@@ -1610,9 +1899,9 @@ function drawPlayer(camY) {
 
 const silhouetteCache = {};
 function ninjaSilhouette(key, fk) {
-    const id = key + fk;
+    const id = selectedChar + key + fk;
     if (!silhouetteCache[id]) {
-        const src = NINJA_FRAMES[key][fk];
+        const src = curFrames()[key][fk];
         const { c, g: sg } = makeCanvas(src.width, src.height);
         sg.drawImage(src, 0, 0);
         sg.globalCompositeOperation = "source-atop";
@@ -1626,3 +1915,5 @@ function ninjaSilhouette(key, fk) {
 // ===== START =====
 goMainMenu();
 requestAnimationFrame(frame);
+// teksture ostalih bioma pripremi unaprijed (jedna po jedna), da ne zastane usred igre
+BIOMES.forEach((b, i) => setTimeout(() => biomeTextures(b.key), 400 + i * 150));

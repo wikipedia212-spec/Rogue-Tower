@@ -5,7 +5,11 @@
 // Ako je putanja postavljena, svira ta datoteka umjesto generirane glazbe za tu zonu.
 const MUSIC_FILES = {
     castle: null,
-    ruins: null
+    ruins: null,
+    volcano: null,
+    clouds: null,
+    space: null,
+    boss: null
 };
 
 const Sound = (function () {
@@ -124,7 +128,64 @@ const Sound = (function () {
         hookFire()    { noise(0.15, { filter: "bandpass", freq: 2500, freqEnd: 800, vol: 0.14 }); tone(900, 0.1, { type: "triangle", slide: 500, vol: 0.1 }); },
         hookHit()     { tone(1400, 0.05, { type: "square", vol: 0.1 }); tone(700, 0.12, { type: "triangle", vol: 0.15 }); noise(0.05, { filter: "highpass", freq: 4000, vol: 0.12 }); },
         hookMiss()    { tone(500, 0.15, { type: "triangle", slide: 250, vol: 0.1 }); },
-        start()       { arp([69, 72, 76, 81], 0.07, { vol: 0.11, len: 0.12 }); }
+        // ----- cudovista i bossevi -----
+        hurt()        { tone(300, 0.25, { slide: 120, vol: 0.22 }); noise(0.15, { freq: 2000, freqEnd: 400, vol: 0.18 }); },
+        stomp()       { tone(200, 0.12, { type: "triangle", slide: 80, vol: 0.3 }); noise(0.05, { vol: 0.15 }); },
+        enemyDie()    { arp([79, 74, 67], 0.04, { type: "square", vol: 0.1 }); noise(0.2, { freq: 1500, freqEnd: 300, vol: 0.12 }); },
+        warn()        { if (throttle("warn", 120)) return; tone(1320, 0.06, { vol: 0.09 }); tone(1760, 0.07, { vol: 0.09, at: ac.currentTime + 0.07 }); },
+        spear()       { noise(0.12, { filter: "bandpass", freq: 3000, freqEnd: 1200, vol: 0.14 }); },
+        screech()     { if (throttle("screech", 150)) return; tone(1800, 0.25, { slide: 2600, vol: 0.06, vib: 30 }); },
+        swing()       { noise(0.2, { filter: "bandpass", freq: 1500, freqEnd: 600, vol: 0.16 }); },
+        clank()       { if (throttle("clank", 60)) return; tone(1200, 0.08, { vol: 0.1 }); tone(1800, 0.12, { type: "triangle", vol: 0.08 }); noise(0.04, { filter: "highpass", freq: 5000, vol: 0.1 }); },
+        armorBreak()  { noise(0.4, { freq: 3000, freqEnd: 200, vol: 0.2 }); arp([84, 79, 72, 67], 0.05, { type: "square", vol: 0.08 }); },
+        bones()       { if (throttle("bones", 150)) return; for (let i = 0; i < 4; i++) noise(0.03, { filter: "highpass", freq: 3000, vol: 0.12, at: ac.currentTime + i * 0.05 }); },
+        throw()       { noise(0.1, { filter: "bandpass", freq: 2000, vol: 0.1 }); },
+        wail()        { if (throttle("wail", 200)) return; tone(600, 0.7, { type: "triangle", slide: 400, vol: 0.13, vib: 6 }); },
+        ghostDie()    { tone(900, 0.5, { type: "triangle", slide: 200, vol: 0.14, vib: 12 }); },
+        webShoot()    { noise(0.12, { filter: "highpass", freq: 2500, vol: 0.1 }); tone(700, 0.1, { type: "triangle", slide: 400, vol: 0.08 }); },
+        webHit()      { noise(0.25, { freq: 1200, vol: 0.12 }); },
+        squish()      { noise(0.12, { freq: 800, vol: 0.2 }); tone(180, 0.1, { type: "triangle", slide: 90, vol: 0.2 }); },
+        blob()        { if (throttle("blob", 200)) return; tone(120, 0.12, { type: "sine", slide: 220, vol: 0.2 }); },
+        split()       { tone(300, 0.12, { slide: 600, vol: 0.1 }); noise(0.15, { vol: 0.12 }); },
+        sizzle()      { noise(0.4, { filter: "highpass", freq: 3000, freqEnd: 1500, vol: 0.14 }); },
+        flare()       { if (throttle("flare", 150)) return; noise(0.3, { filter: "bandpass", freq: 800, freqEnd: 2400, vol: 0.14 }); },
+        dash()        { noise(0.2, { filter: "bandpass", freq: 1200, freqEnd: 3000, vol: 0.14 }); tone(200, 0.15, { slide: 500, vol: 0.06 }); },
+        rumble()      { if (throttle("rumble", 300)) return; tone(55, 0.8, { type: "sawtooth", vol: 0.08, attack: 0.2 }); noise(0.8, { freq: 200, vol: 0.14 }); },
+        erupt()       { noise(0.6, { freq: 1200, freqEnd: 300, vol: 0.24 }); tone(80, 0.5, { slide: 40, vol: 0.12 }); },
+        crackle()     { if (throttle("crackle", 150)) return; for (let i = 0; i < 5; i++) noise(0.02, { filter: "highpass", freq: 4000, vol: 0.1, at: ac.currentTime + Math.random() * 0.3 }); },
+        thunder()     { noise(0.8, { freq: 900, freqEnd: 80, vol: 0.3 }); tone(60, 0.6, { type: "sawtooth", slide: 30, vol: 0.14 }); },
+        swoop()       { noise(0.4, { filter: "bandpass", freq: 600, freqEnd: 2400, vol: 0.16 }); },
+        whoosh()      { noise(0.25, { filter: "bandpass", freq: 1500, freqEnd: 500, vol: 0.14 }); },
+        squawk()      { tone(900, 0.2, { slide: 600, vol: 0.1, vib: 20 }); },
+        whistle()     { if (throttle("whistle", 300)) return; tone(1500, 0.6, { type: "sine", slide: 2200, vol: 0.06, vib: 5 }); },
+        gust()        { noise(1.0, { filter: "bandpass", freq: 500, freqEnd: 1200, vol: 0.16 }); },
+        poof()        { noise(0.25, { freq: 1500, freqEnd: 300, vol: 0.14 }); tone(400, 0.15, { type: "triangle", slide: 200, vol: 0.08 }); },
+        meteor()      { noise(1.0, { filter: "bandpass", freq: 3000, freqEnd: 400, vol: 0.1 }); },
+        explode()     { if (throttle("explode", 80)) return; noise(0.6, { freq: 1500, freqEnd: 80, vol: 0.28 }); tone(100, 0.4, { slide: 40, vol: 0.14 }); },
+        charge()      { if (throttle("charge", 200)) return; tone(200, 0.8, { type: "sawtooth", slide: 900, vol: 0.05 }); },
+        laser()       { tone(1600, 0.3, { slide: 400, vol: 0.1 }); noise(0.3, { filter: "highpass", freq: 3000, vol: 0.06 }); },
+        hum()         { if (throttle("hum", 400)) return; tone(70, 1.0, { type: "sawtooth", vol: 0.06, vib: 4, attack: 0.3 }); },
+        implode()     { tone(1200, 0.6, { type: "triangle", slide: 60, vol: 0.2 }); noise(0.5, { freq: 2000, freqEnd: 100, vol: 0.16 }); },
+        summon()      { arp([50, 53, 57, 61], 0.08, { type: "sawtooth", vol: 0.06, len: 0.3 }); },
+        rubble()      { if (throttle("rubble", 120)) return; noise(0.3, { freq: 600, freqEnd: 100, vol: 0.2 }); },
+        orbBlast()    { noise(0.5, { filter: "bandpass", freq: 400, freqEnd: 2000, vol: 0.2 }); tone(150, 0.3, { slide: 600, vol: 0.1 }); },
+        spit()        { noise(0.15, { filter: "bandpass", freq: 1000, vol: 0.14 }); tone(300, 0.12, { slide: 150, vol: 0.08 }); },
+        swordDraw()   { noise(0.3, { filter: "highpass", freq: 4000, freqEnd: 2000, vol: 0.08 }); tone(2400, 0.25, { type: "triangle", vol: 0.05 }); },
+        shockwave()   { tone(60, 0.6, { slide: 30, vol: 0.2 }); noise(0.6, { freq: 600, freqEnd: 60, vol: 0.26 }); },
+        bossRoar()    { tone(110, 1.0, { type: "sawtooth", slide: 70, vol: 0.14, vib: 8 }); noise(0.9, { freq: 800, vol: 0.16 }); },
+        bossHit()     { tone(220, 0.2, { slide: 110, vol: 0.2 }); noise(0.15, { vol: 0.2 }); tone(880, 0.1, { vol: 0.08 }); },
+        bossDie()     { arp([60, 55, 52, 48, 43, 36], 0.12, { type: "sawtooth", vol: 0.1, len: 0.25 }); noise(1.5, { freq: 1500, freqEnd: 60, vol: 0.2 }); },
+        victory()     { arp([72, 76, 79, 84, 79, 84, 88, 91], 0.09, { vol: 0.12, len: 0.18 }); arp([60, 67, 72], 0.25, { type: "triangle", vol: 0.2, len: 0.5 }); },
+        heal()        { arp([72, 79, 84], 0.07, { type: "triangle", vol: 0.14 }); },
+        start()       { arp([69, 72, 76, 81], 0.07, { vol: 0.11, len: 0.12 }); },
+        // ----- oruzja likova -----
+        throwStar()   { noise(0.09, { filter: "bandpass", freq: 4200, freqEnd: 2200, vol: 0.1 }); tone(2100, 0.05, { type: "triangle", slide: 1500, vol: 0.04 }); },
+        magic()       { arp([84, 88, 91], 0.035, { type: "triangle", vol: 0.07, len: 0.09 }); noise(0.15, { filter: "highpass", freq: 6000, vol: 0.04 }); },
+        axeThrow()    { noise(0.22, { filter: "bandpass", freq: 900, freqEnd: 1800, vol: 0.14 }); tone(160, 0.1, { type: "triangle", slide: 110, vol: 0.12 }); },
+        potionThrow() { tone(520, 0.1, { type: "sine", slide: 760, vol: 0.1 }); noise(0.08, { filter: "bandpass", freq: 1500, vol: 0.06 }); },
+        potionBoom()  { if (throttle("pboom", 80)) return; noise(0.3, { filter: "highpass", freq: 2500, freqEnd: 900, vol: 0.14 }); tone(260, 0.25, { type: "sine", slide: 90, vol: 0.18 }); tone(1300, 0.06, { type: "triangle", vol: 0.06 }); },
+        boomerang()   { noise(0.3, { filter: "bandpass", freq: 700, freqEnd: 2200, vol: 0.12 }); tone(600, 0.12, { type: "square", slide: 900, vol: 0.04 }); },
+        catchBadge()  { tone(1050, 0.05, { type: "square", vol: 0.06 }); tone(1580, 0.08, { type: "triangle", vol: 0.07, at: ac ? ac.currentTime + 0.04 : 0 }); }
     };
 
     // ----- glazba: jednostavan sekvencer (16-inke) -----
@@ -163,6 +224,74 @@ const Sound = (function () {
                 61, 0, 0, 0, 64, 0, 67, 0, 69, 0, 0, 0, 0, 0, 0, 0
             ],
             leadType: "triangle", leadVol: 0.16, arpVol: 0.03, bassVol: 0.18, drums: true, dark: true
+        },
+        volcano: {   // e-frigijski, brzo i agresivno
+            bpm: 132,
+            chords: [[52, 55, 59], [53, 57, 60], [50, 53, 57], [52, 56, 59]],
+            melody: [
+                76, 0, 0, 77, 0, 0, 76, 0, 74, 0, 72, 0, 71, 0, 72, 0,
+                74, 0, 0, 72, 0, 0, 71, 0, 69, 0, 0, 0, 68, 0, 0, 0,
+                76, 0, 0, 79, 0, 0, 77, 0, 76, 0, 74, 0, 72, 0, 74, 0,
+                76, 0, 0, 0, 80, 0, 0, 0, 76, 0, 0, 0, 0, 0, 0, 0
+            ],
+            melody2: [
+                64, 0, 64, 0, 65, 0, 64, 0, 67, 0, 65, 0, 64, 0, 62, 0,
+                65, 0, 65, 0, 64, 0, 62, 0, 60, 0, 0, 0, 59, 0, 0, 0,
+                64, 0, 67, 0, 71, 0, 72, 0, 71, 0, 69, 0, 67, 0, 65, 0,
+                64, 0, 0, 0, 68, 0, 71, 0, 76, 0, 0, 0, 0, 0, 0, 0
+            ],
+            leadType: "square", leadVol: 0.07, arpVol: 0.03, bassVol: 0.18, drums: true
+        },
+        clouds: {    // F-dur, prozracno
+            bpm: 104,
+            chords: [[53, 57, 60], [57, 60, 64], [58, 62, 65], [60, 64, 67]],
+            melody: [
+                72, 0, 0, 0, 77, 0, 0, 0, 76, 0, 74, 0, 72, 0, 0, 0,
+                69, 0, 0, 0, 72, 0, 0, 0, 76, 0, 0, 0, 0, 0, 0, 0,
+                70, 0, 0, 0, 74, 0, 77, 0, 79, 0, 77, 0, 74, 0, 0, 0,
+                72, 0, 0, 0, 76, 0, 0, 0, 79, 0, 0, 0, 0, 0, 0, 0
+            ],
+            melody2: [
+                81, 0, 79, 0, 77, 0, 76, 0, 77, 0, 0, 0, 72, 0, 0, 0,
+                76, 0, 77, 0, 79, 0, 0, 0, 76, 0, 0, 0, 72, 0, 0, 0,
+                74, 0, 0, 0, 77, 0, 0, 0, 82, 0, 81, 0, 79, 0, 0, 0,
+                79, 0, 77, 0, 76, 0, 74, 0, 72, 0, 0, 0, 0, 0, 0, 0
+            ],
+            leadType: "triangle", leadVol: 0.15, arpVol: 0.03, bassVol: 0.13, drums: true, soft: true
+        },
+        space: {     // c-mol, sporo i svemirski
+            bpm: 84,
+            chords: [[48, 51, 55], [44, 48, 51], [46, 50, 53], [43, 47, 50]],
+            melody: [
+                75, 0, 0, 0, 0, 0, 74, 0, 72, 0, 0, 0, 67, 0, 0, 0,
+                68, 0, 0, 0, 72, 0, 0, 0, 75, 0, 0, 0, 0, 0, 0, 0,
+                70, 0, 0, 0, 74, 0, 0, 0, 77, 0, 75, 0, 74, 0, 0, 0,
+                71, 0, 0, 0, 74, 0, 0, 0, 79, 0, 0, 0, 0, 0, 0, 0
+            ],
+            melody2: [
+                79, 0, 0, 0, 77, 0, 75, 0, 74, 0, 0, 0, 72, 0, 0, 0,
+                72, 0, 0, 0, 75, 0, 0, 0, 80, 0, 0, 0, 0, 0, 0, 0,
+                77, 0, 0, 0, 74, 0, 72, 0, 70, 0, 0, 0, 67, 0, 0, 0,
+                74, 0, 0, 0, 71, 0, 0, 0, 67, 0, 0, 0, 0, 0, 0, 0
+            ],
+            leadType: "sine", leadVol: 0.16, arpVol: 0.04, bassVol: 0.14, drums: true, dark: true
+        },
+        boss: {      // a-mol, brzo i napeto
+            bpm: 152,
+            chords: [[45, 48, 52], [41, 45, 48], [43, 47, 50], [40, 44, 47]],
+            melody: [
+                69, 0, 72, 0, 76, 0, 72, 0, 69, 0, 72, 0, 77, 0, 76, 0,
+                72, 0, 69, 0, 72, 0, 77, 0, 81, 0, 0, 0, 77, 0, 0, 0,
+                74, 0, 71, 0, 74, 0, 79, 0, 83, 0, 79, 0, 74, 0, 71, 0,
+                76, 0, 0, 76, 0, 0, 80, 0, 83, 0, 80, 0, 76, 0, 0, 0
+            ],
+            melody2: [
+                81, 0, 0, 79, 0, 0, 77, 0, 76, 0, 0, 0, 72, 0, 0, 0,
+                77, 0, 0, 76, 0, 0, 74, 0, 72, 0, 0, 0, 69, 0, 0, 0,
+                79, 0, 0, 77, 0, 0, 74, 0, 71, 0, 74, 0, 79, 0, 0, 0,
+                80, 0, 76, 0, 80, 0, 83, 0, 88, 0, 0, 0, 0, 0, 0, 0
+            ],
+            leadType: "square", leadVol: 0.08, arpVol: 0.04, bassVol: 0.2, drums: true
         }
     };
 
@@ -191,7 +320,10 @@ const Sound = (function () {
             tone(mtof(m), st * len * 0.95, { type: th.leadType, vol: th.leadVol, at: t, dest: musicBus, vib: th.dark ? 5 : 0 });
         }
         // bubnjevi
-        if (th.drums) {
+        if (th.drums && th.soft) {                           // njezni ritam (oblaci)
+            if (pos === 0 || pos === 8) tone(150, 0.12, { type: "sine", slide: 50, vol: 0.18, at: t, dest: musicBus });
+            if (pos % 4 === 2) noise(0.04, { filter: "highpass", freq: 6000, vol: 0.03, at: t, dest: musicBus });
+        } else if (th.drums) {
             if (pos === 0 || pos === 8 || (!th.dark && pos === 10)) {
                 tone(150, 0.12, { type: "sine", slide: 40, vol: 0.35, at: t, dest: musicBus });
             }

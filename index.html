@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Rogue Tower</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -15,10 +15,17 @@
 
 <!-- HUD tijekom igre -->
 <div class="hud" id="hud" hidden>
+    <div class="hud-hearts" id="hudHearts"></div>
     <div class="hud-height">
         <span id="hudHeight">0</span> m
     </div>
     <div class="hud-relic" id="hudRelic" hidden></div>
+</div>
+
+<!-- Traka zdravlja bossa -->
+<div class="boss-bar" id="bossBar" hidden>
+    <div class="boss-name" id="bossName"></div>
+    <div class="boss-hp"><div class="boss-hp-fill" id="bossHpFill"></div></div>
 </div>
 
 <!-- Combo popup (klase se dodaju/uklanjaju iz JS-a) -->
@@ -26,9 +33,14 @@
 
 <!-- Dodirni kontroleri (mobitel) - strelice su nacrtane u CSS-u -->
 <div class="touch-controls" id="touchControls" hidden>
-    <button class="tbtn tbtn-left" id="btnLeft" aria-label="Left"></button>
-    <button class="tbtn tbtn-right" id="btnRight" aria-label="Right"></button>
-    <button class="tbtn tbtn-jump" id="btnJump" aria-label="Jump"></button>
+    <div class="side-left">
+        <button class="tbtn tbtn-left" id="btnLeft" aria-label="Left"></button>
+        <button class="tbtn tbtn-right" id="btnRight" aria-label="Right"></button>
+    </div>
+    <div class="side-right">
+        <button class="tbtn tbtn-throw" id="btnThrow" aria-label="Throw"></button>
+        <button class="tbtn tbtn-jump" id="btnJump" aria-label="Jump"></button>
+    </div>
 </div>
 
 <!-- Glavni izbornik -->
@@ -44,6 +56,17 @@
     </div>
 </div>
 
+<!-- Odabir lika -->
+<div class="overlay" id="screen-chars">
+    <div class="overlay-box chars-box">
+        <h2 class="chars-title">Choose your climber</h2>
+        <p class="subtitle">Every hero has a throwing weapon and one special trait.</p>
+        <div class="char-cards" id="charList"></div>
+        <p class="chars-hint">Click a hero to start - or Left / Right and Enter</p>
+        <button id="btnCharsBack">Back</button>
+    </div>
+</div>
+
 <!-- Upute -->
 <div class="overlay" id="screen-how">
     <div class="overlay-box">
@@ -51,25 +74,28 @@
         <div class="how-list">
             <p><b>Left / Right or A / D</b> - move</p>
             <p><b>Space / Up / W</b> - jump</p>
+            <p><b>F / J / X</b> - throw your weapon forward (hold to keep throwing). <b>Right click</b> throws it at the mouse; so does <b>left click</b> until you own the Grappling Hook.</p>
             <p><b>M</b> - sound on / off</p>
-            <p><b>Mouse click</b> (or tap) - fire the <b>Grappling Hook</b>, once the merchant has sold it to you. It grabs platforms and walls and pulls you there, then needs to cool down.</p>
-            <p>Hit a wall mid-air to <b>bounce off it</b> and keep your speed. Press jump while touching a wall for a <b>wall jump</b> - max 2 per jump, and never twice in a row off the same wall (land on a platform to recharge). <b>Climber's Gloves</b> let you jump off the same wall again. Hold toward the wall to slide down slowly.</p>
+            <p>Before the climb you <b>choose a hero</b>: the <b>Ninja</b> (shurikens, an extra wall jump), the <b>Princess</b> (stars that seek out monsters, floaty jumps), the <b>Black Knight</b> (axes that cut through several monsters, 4 hearts but slower), the <b>Mad Scientist</b> (exploding potions, starts with a Second Wind) or <b>Captain Almost</b> (a boomerang badge, and he can glide with his cape - hold jump while falling).</p>
+            <p>Thrown weapons follow the same rules as stomping: armor blocks them, fire burns them, they fly through see-through ghosts, and a boss only takes damage while it is vulnerable.</p>
+            <p><b>Mouse click</b> (or tap) - fire the <b>Grappling Hook</b>, once the merchant has given it to you. It grabs platforms and walls and pulls you there, then needs to cool down.</p>
+            <p>Hit a wall mid-air to <b>bounce off it</b> and keep your speed. Press jump while touching a wall for a <b>wall jump</b> - max 2 per jump (3 for the Ninja), and never twice in a row off the same wall (land on a platform to recharge). <b>Climber's Gloves</b> let you jump off the same wall again. Hold toward the wall to slide down slowly.</p>
             <p>Keep moving in one direction to build up speed - faster runs mean bigger jumps.</p>
-            <p>Keep running at full speed on the ground to fill the <b>boost bar</b>. When the ninja glows green, your next jump is a <b>super jump</b>. Slowing down drains it.</p>
-            <p>Skip over platforms in a single jump for a <b>combo</b>.</p>
+            <p>Keep running at full speed on the ground to fill the <b>boost bar</b>. When the ninja glows green, your next jump is a <b>super jump</b>. Slowing down drains it. A super jump also <b>smashes monsters</b> it touches - from any side, even armored ones (but not fire).</p>
+            <p>You have <b>3 hearts</b>. Monsters always warn you before they attack (a flashing <b>!</b>, a glow or a sound). <b>Jump on their heads</b> to defeat most of them - but some have their own weakness. Red monsters with a crown are <b>elite</b> and tougher.</p>
+            <p>Every 500 m the tower changes: Castle, Ruined Castle, Volcano, Clouds and Space (low gravity) - then it starts over, harder. Each part ends with a <b>boss</b>. Bosses can only be hurt while they are <b>vulnerable</b> - watch for the green arrow above them.</p>
+            <p>After each boss a <b>wandering merchant</b> waits with his horse and cart. He offers 3 free upgrade cards - Common, Uncommon, Rare or Epic - and you can take <b>one</b>.</p>
             <p><b>Every fall is final.</b> All upgrades are lost and you start again from the bottom - only your best height is remembered.</p>
-            <p>Every 500 m a <b>wandering merchant</b> waits with his horse and cart. He offers 3 free upgrade cards - Common, Uncommon, Rare or Epic - and you can take <b>one</b>. Above each merchant the tower grows darker and more ruined.</p>
-            <p>Watch out for crumbling, moving and bouncy platforms the higher you climb.</p>
         </div>
         <button id="btnHowBack">Back</button>
     </div>
 </div>
 
-<!-- Putujuci trgovac u tornju (svakih 500 m): 3 kartice, bira se jedna -->
+<!-- Putujuci trgovac (iza svakog bossa): 3 kartice, bira se jedna -->
 <div class="overlay" id="screen-runshop">
     <div class="overlay-box runshop-box">
         <h2 class="runshop-title">Wandering Merchant</h2>
-        <p class="subtitle">"Long climb, little ninja? Take a gift for the road..."</p>
+        <p class="subtitle" id="runShopGreet">"Long climb, little ninja? Take a gift for the road..."</p>
         <p class="runshop-hint" id="runShopHint"></p>
         <div class="upgrade-cards" id="runShopList"></div>
         <button id="btnRunShopLeave">Continue climbing</button>
@@ -81,15 +107,21 @@
     <div class="overlay-box">
         <h2 class="gameover-title">You fell</h2>
         <p class="final-height">Height reached: <span id="finalHeight">0</span> m</p>
+        <p class="final-coins">Bosses defeated: <span id="finalBosses">0</span> &nbsp; Monsters defeated: <span id="finalKills">0</span></p>
         <p class="final-coins">Upgrades lost: <span id="finalUpgrades">0</span> - the climb starts over.</p>
         <p class="new-record" id="newRecord" hidden>New record!</p>
         <button id="btnRetry">Climb again</button>
+        <button id="btnChangeChar">Change hero</button>
         <button id="btnGoMain">Main menu</button>
     </div>
 </div>
 
-<script src="audio.js?v=8"></script>
-<script src="art.js?v=8"></script>
-<script src="game.js?v=8"></script>
+<script src="audio.js?v=10"></script>
+<script src="art.js?v=10"></script>
+<script src="characters.js?v=10"></script>
+<script src="biomes.js?v=10"></script>
+<script src="enemies.js?v=10"></script>
+<script src="bosses.js?v=10"></script>
+<script src="game.js?v=10"></script>
 </body>
 </html>
