@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>Rogue Tower</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 
@@ -16,6 +16,7 @@
 <!-- HUD tijekom igre -->
 <div class="hud" id="hud" hidden>
     <div class="hud-hearts" id="hudHearts"></div>
+    <div class="hud-points" id="hudPoints"><span class="pts-ico"></span><span id="hudPointsVal">0</span></div>
     <div class="hud-height">
         <span id="hudHeight">0</span> m
     </div>
@@ -38,6 +39,9 @@
         <button class="tbtn tbtn-right" id="btnRight" aria-label="Right"></button>
     </div>
     <div class="side-right">
+        <button class="tbtn tbtn-power tbtn-pound" id="btnPound" aria-label="Ground pound" hidden></button>
+        <button class="tbtn tbtn-power tbtn-dash" id="btnDash" aria-label="Dash" hidden></button>
+        <button class="tbtn tbtn-power tbtn-rocket" id="btnRocket" aria-label="Rocket boots" hidden></button>
         <button class="tbtn tbtn-throw" id="btnThrow" aria-label="Throw"></button>
         <button class="tbtn tbtn-jump" id="btnJump" aria-label="Jump"></button>
     </div>
@@ -75,6 +79,7 @@
             <p><b>Left / Right or A / D</b> - move</p>
             <p><b>Space / Up / W</b> - jump</p>
             <p><b>F / J / X</b> - throw your weapon forward (hold to keep throwing). <b>Right click</b> throws it at the mouse; so does <b>left click</b> until you own the Grappling Hook.</p>
+            <p><b>Shift</b> - Shadow Dash, <b>Down / S</b> in mid-air - Ground Pound (once you own these powers)</p>
             <p><b>M</b> - sound on / off</p>
             <p>Before the climb you <b>choose a hero</b>: the <b>Ninja</b> (shurikens, an extra wall jump), the <b>Princess</b> (stars that seek out monsters, floaty jumps), the <b>Black Knight</b> (axes that cut through several monsters, 4 hearts but slower), the <b>Mad Scientist</b> (exploding potions, starts with a Second Wind) or <b>Captain Almost</b> (a boomerang badge, and he can glide with his cape - hold jump while falling).</p>
             <p>Thrown weapons follow the same rules as stomping: armor blocks them, fire burns them, they fly through see-through ghosts, and a boss only takes damage while it is vulnerable.</p>
@@ -84,6 +89,8 @@
             <p>Keep running at full speed on the ground to fill the <b>boost bar</b>. When the ninja glows green, your next jump is a <b>super jump</b>. Slowing down drains it. A super jump also <b>smashes monsters</b> it touches - from any side, even armored ones (but not fire).</p>
             <p>You have <b>3 hearts</b>. Monsters always warn you before they attack (a flashing <b>!</b>, a glow or a sound). <b>Jump on their heads</b> to defeat most of them - but some have their own weakness. Red monsters with a crown are <b>elite</b> and tougher.</p>
             <p>Every 500 m the tower changes: Castle, Ruined Castle, Volcano, Clouds and Space (low gravity) - then it starts over, harder. Each part ends with a <b>boss</b>. Bosses can only be hurt while they are <b>vulnerable</b> - watch for the green arrow above them.</p>
+            <p>Every monster you defeat gives you <b>points</b> (elite 3, boss 10). The merchant sells <b>powers</b> for points: Guardian Shield (blocks a hit, recharges after 5 super jumps), Double Jump, Shadow Dash, Ground Pound and Vampire Fang. Monsters glow with a <b>red outline</b> while they attack you.</p>
+            <p>Every merchant also offers 3 free <b>Chaos Powers</b> - take one or none. They are strong but hard to control (Rocket Boots fly with <b>E</b>). Random ones always warn you first.</p>
             <p>After each boss a <b>wandering merchant</b> waits with his horse and cart. He offers 3 free upgrade cards - Common, Uncommon, Rare or Epic - and you can take <b>one</b>.</p>
             <p><b>Every fall is final.</b> All upgrades are lost and you start again from the bottom - only your best height is remembered.</p>
         </div>
@@ -98,6 +105,22 @@
         <p class="subtitle" id="runShopGreet">"Long climb, little ninja? Take a gift for the road..."</p>
         <p class="runshop-hint" id="runShopHint"></p>
         <div class="upgrade-cards" id="runShopList"></div>
+        <div class="power-shop" id="runShopPowers">
+            <div class="power-head">
+                <span class="power-title">Powers</span>
+                <span class="power-wallet"><span class="pts-ico"></span><span id="runShopPoints">0</span> points</span>
+            </div>
+            <p class="power-note">Earn points by defeating monsters (elite 3, boss 10). Powers last until you fall.</p>
+            <div class="power-cards" id="runShopPowerList"></div>
+        </div>
+        <div class="chaos-shop" id="runShopChaos" hidden>
+            <div class="power-head">
+                <span class="power-title chaos-title">Chaos Powers</span>
+                <span class="chaos-free">free - take one or none</span>
+            </div>
+            <p class="power-note">Strong but wild. They last until you fall and combine with each other.</p>
+            <div class="power-cards" id="runShopChaosList"></div>
+        </div>
         <button id="btnRunShopLeave">Continue climbing</button>
     </div>
 </div>
@@ -116,12 +139,14 @@
     </div>
 </div>
 
-<script src="audio.js?v=10"></script>
-<script src="art.js?v=10"></script>
-<script src="characters.js?v=10"></script>
-<script src="biomes.js?v=10"></script>
-<script src="enemies.js?v=10"></script>
-<script src="bosses.js?v=10"></script>
-<script src="game.js?v=10"></script>
+<script src="audio.js?v=12"></script>
+<script src="art.js?v=12"></script>
+<script src="characters.js?v=12"></script>
+<script src="biomes.js?v=12"></script>
+<script src="enemies.js?v=12"></script>
+<script src="bosses.js?v=12"></script>
+<script src="powers.js?v=12"></script>
+<script src="chaos.js?v=12"></script>
+<script src="game.js?v=12"></script>
 </body>
 </html>

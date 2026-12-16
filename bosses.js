@@ -87,7 +87,7 @@ function startBossFight(a) {
 }
 
 function hitBoss(b) {
-    b.hp--; b.flash = 0.5; b.inv = 0.9;
+    b.hp -= chaosDmg(); b.flash = 0.5; b.inv = 0.9;          // Staklena kost: dupla steta
     Sound.play("bossHit");
     shakeScreen(0.3);
     spawn(bCx(b), b.y + 4, 14, { col: ["#ffffff", "#ffe08a", "#ff8a6a"], speed: 80, spread: 6.3, life: 0.5 });
@@ -104,7 +104,8 @@ function finishBoss(b) {
     if (a.floor.lava) { a.floor.lava = false; a.floor.cooled = true; }
     run.activeArena = null;
     run.bossesBeaten = (run.bossesBeaten || 0) + 1;
-    enemies.forEach(e => { if (e.y > a.ceilY - 30 && e.y < a.floorY + 60) killEnemy(e); });
+    enemies.forEach(e => { if (e.y > a.ceilY - 30 && e.y < a.floorY + 60) killEnemy(e, undefined, true); });
+    addPoints(10, bCx(b), b.y);
     foeShots = [];
     a.ledges.forEach(l => { if (l.p.removed) respawnLedge(a, l); l.p.burning = 0; });
     player.hp = player.maxHp;

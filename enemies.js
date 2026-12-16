@@ -31,7 +31,7 @@ function makeEnemy(type, x, y, opts) {
     return e;
 }
 
-function killEnemy(e, sound) {
+function killEnemy(e, sound, noReward) {
     if (e.dead) return;
     e.dead = true;
     const def = EN[e.type];
@@ -39,10 +39,13 @@ function killEnemy(e, sound) {
     spawn(eCx(e), eCy(e), 5, { col: "#ffffff", speed: 40, spread: 6.3, life: 0.25 });
     Sound.play(sound || def.dieSound || "enemyDie");
     run.kills = (run.kills || 0) + 1;
+    if (!noReward) onEnemyKilled(e);          // bodovi za moci (powers.js)
 }
 
 // odraz igraca nakon sto skoci cudovistu na glavu (drzanje skoka = visi odraz)
 function stompBounce(top) {
+    player.airJumpUsed = false;
+    player.pounding = false;
     player.y = top - PLAYER_H;
     player.prevY = player.y;
     const strong = jumpBufferTimer > 0;
@@ -65,16 +68,19 @@ function enemyContact(e) {
     if (player.boostTrail > 0) { boostStrike(e, def, hb); return; }   // super skok udara iz bilo kojeg smjera
     const prevBottom = player.prevY + PLAYER_H;
     if (player.vy > 0 && prevBottom <= hb.y + 5 && e.stompCd <= 0) {
-        const res = def.stomp ? def.stomp(e) : "kill";
+        let res = def.stomp ? def.stomp(e) : "kill";
         if (res === "pass") return;
         if (res === "hurt") { hurtPlayer(1, hb.x + hb.w / 2); return; }
         e.stompCd = 0.2;
         stompBounce(hb.y);
+        chaosStomp(hb.y);                               // kaos: Eksplozivni stomp
+        if (res === "hit" && chaosDmg() > 1 && def.stomp && def.stomp(e) === "kill") res = "kill";   // Staklena kost: dupla steta
         if (res === "kill") killEnemy(e);
         else if (res === "hit") { e.flash = 0.35; Sound.play("stomp"); }
         else if (res === "bounce") Sound.play("clank");
         return;
     }
+    if (e.frozen > 0) return;                           // zaledeno cudoviste ne ozljeduje
     if (def.touch) def.touch(e, hb); else hurtPlayer(1, hb.x + hb.w / 2);
 }
 
@@ -262,7 +268,7 @@ EN.bat = {
         const sp = 175 * enemyMul(e);
         if (e.state === "hang") {
             const dy = pCy() - eCy(e);
-            if (e.cool <= 0 && dy > 8 && dy < 130 && Math.abs(pCx() - eCx(e)) < 80) { setState(e, "alert"); Sound.play("screech"); }
+            if (e.cool <= 0 && dy > 8 && dy < 130 && Math.abs(pCx() - eCx(e)) < 80) { setState(e, "alert"); Sound.play("batHic"); }
         } else if (e.state === "alert") {
             e.tx = pCx(); e.ty = pCy();
             if (e.st > warnT(e, e.second ? 0.45 : 0.65)) {
@@ -273,7 +279,7 @@ EN.bat = {
         } else if (e.state === "dive") {
             e.x += e.vx * dt; e.y += e.vy * dt; e.travel += sp * dt;
             if (e.travel > 190 || e.x < INNER_L || e.x + e.w > INNER_R) {
-                if (e.elite && !e.second) { e.second = true; setState(e, "alert"); Sound.play("screech"); }
+                if (e.elite && !e.second) { e.second = true; setState(e, "alert"); Sound.play("batHic"); }
                 else setState(e, "return");
             }
         } else if (e.state === "return") {
@@ -551,11 +557,11 @@ EN.spider = {
     update(e, dt) {
         const dx = pCx() - eCx(e), dyA = pCy() - e.anchorY;
         if (e.state === "up") {
-            if (e.cool <= 0 && dyA > 10 && dyA < 130 && Math.abs(dx) < 75) setState(e, "down");
+            if (e.cool <= 0 && dyA > 10 && dyA < 130 && Math.abs(dx) < 75) { setState(e, "down"); Sound.play("spiderDrop"); }
         } else if (e.state === "down") {
             e.len += 75 * enemyMul(e) * dt;
             const target = Math.min(120, Math.max(8, pCy() - e.anchorY - 4));
-            if (e.len >= target) { e.len = target; setState(e, "aim"); Sound.play("warn"); }
+            if (e.len >= target) { e.len = target; setState(e, "aim"); Sound.play("spiderChitter"); }
         } else if (e.state === "aim") {
             if (e.st > warnT(e, 0.6)) {
                 const ddx = pCx() - eCx(e), ddy = pCy() - (e.anchorY + e.len + 3), d = Math.hypot(ddx, ddy) || 1;
@@ -566,7 +572,7 @@ EN.spider = {
                     const vx = (ddx / d) * ca - (ddy / d) * sa, vy = (ddx / d) * sa + (ddy / d) * ca;
                     fireShot("web", eCx(e), e.anchorY + e.len + 3, vx * sp, vy * sp, { r: 3, life: 2.5, slow: e.elite ? 3 : 2.4 });
                 });
-                Sound.play("webShoot");
+                Sound.play("webSpit");
                 setState(e, "rest");
             }
         } else if (e.state === "rest") {
@@ -578,10 +584,11 @@ EN.spider = {
         e.y = e.anchorY + e.len;
     },
     stomp: () => "kill",
-    draw(e, sx, sy) {
-        const ay = sy - Math.round(e.len);
+    under(e, sx, sy) {                                       // nit (crta se ispod, bez crvenog obruba)
         g.fillStyle = "rgba(220,225,235,0.6)";
-        g.fillRect(sx + 4, ay, 1, Math.round(e.len) + 2);
+        g.fillRect(sx + 4, sy - Math.round(e.len), 1, Math.round(e.len) + 2);
+    },
+    draw(e, sx, sy) {
         const body = ec(e, "#2a1a2e", "#5a0a1a"), hi = ec(e, "#5a3a5a", "#c83a4a");
         const legUp = Math.floor(e.t * 8) % 2;
         for (let k = 0; k < 3; k++) {                         // noge
@@ -1210,6 +1217,7 @@ function updateEnemies(dt) {
             if (e.y > camera.top + VH + 60) e.dead = true;
             continue;
         }
+        if (e.frozen > 0) { e.frozen -= dt; enemyContact(e); continue; }   // Divlja magija: led
         EN[e.type].update(e, dt);
         if (!e.dead) enemyContact(e);
         if (e.bigBounce && e.dead) { player.vy = Math.min(player.vy, -440); e.bigBounce = false; }
@@ -1222,16 +1230,48 @@ function updateEnemies(dt) {
 }
 
 // pass 0 = tijela (iza igraca), pass 1 = upozorenja i projektili (iznad svega)
+// sloj za cudovista koja upravo napadaju: nacrtaju se u njega, pa se oko njih doda crveni obrub
+let dangerLayer = null, dangerTint = null;
 function drawEnemies(camY, pass) {
+    const attackers = [];
     for (const e of enemies) {
         if (e.dead) continue;
         const sx = OX + Math.round(e.x), sy = Math.round(e.y) - camY;
         if (e.type !== "meteor" && (sy < -150 || sy > VH + 40)) continue;
         const def = EN[e.type];
         if (pass === 0) {
-            def.draw(e, sx, sy);
-            if (e.elite && e.type !== "ghost" && e.type !== "spider" && e.type !== "breeze") drawCrown(sx + e.w / 2, sy - 1);
+            if (def.under) def.under(e, sx, sy);               // npr. paukova nit (bez obruba)
+            if (isAttacking(e)) { attackers.push([e, sx, sy]); continue; }
+            drawEnemyBody(e, def, sx, sy);
         } else if (def.tele) def.tele(e, sx, sy);
     }
+    if (attackers.length) drawAttackers(attackers);
     if (pass === 1) drawFoeShots(camY);
+}
+function drawEnemyBody(e, def, sx, sy) {
+    def.draw(e, sx, sy);
+    if (e.frozen > 0) drawFrozen(e, sx, sy);
+    if (e.elite && e.type !== "ghost" && e.type !== "spider" && e.type !== "breeze") drawCrown(sx + e.w / 2, sy - 1);
+}
+function drawAttackers(list) {
+    if (!dangerLayer || dangerLayer.c.width !== VW || dangerLayer.c.height !== VH) {
+        dangerLayer = makeCanvas(VW, VH);
+        dangerTint = makeCanvas(VW, VH);
+    }
+    const L = dangerLayer.g, T = dangerTint.g;
+    L.clearRect(0, 0, VW, VH);
+    const main = g;
+    g = L;
+    try { list.forEach(([e, sx, sy]) => drawEnemyBody(e, EN[e.type], sx, sy)); }
+    finally { g = main; }
+    // crvena silueta (pulsira) pomaknuta za 1 px u 4 smjera = obrub
+    T.globalCompositeOperation = "copy";
+    T.drawImage(dangerLayer.c, 0, 0);
+    T.globalCompositeOperation = "source-in";
+    T.fillStyle = Math.floor(time * 8) % 2 ? "#ff2a2a" : "#ff8a4a";
+    T.fillRect(0, 0, VW, VH);
+    T.globalCompositeOperation = "source-over";
+    g.drawImage(dangerTint.c, 1, 0); g.drawImage(dangerTint.c, -1, 0);
+    g.drawImage(dangerTint.c, 0, 1); g.drawImage(dangerTint.c, 0, -1);
+    g.drawImage(dangerLayer.c, 0, 0);
 }

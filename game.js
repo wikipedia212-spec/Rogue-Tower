@@ -9,7 +9,7 @@
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const buf = document.createElement("canvas");
-const g = buf.getContext("2d");
+let g = buf.getContext("2d");        // let: cudovista koja napadaju crtaju se kratko u zaseban sloj (crveni obrub)
 
 const TOWER_W = 320;           // sirina tornja u pikselima (20 plocica)
 const WALL = 16;               // debljina zida (1 plocica)
@@ -194,7 +194,7 @@ function applyUpgrade(key, rarity) {
         // ponovni odabir zadrzava bolji cooldown i domet
         run.hook = run.hook ? { cd: Math.min(run.hook.cd, v.cd), range: Math.max(run.hook.range, v.range) } : { cd: v.cd, range: v.range };
         player.hookCd = 0;
-        canvas.style.cursor = "crosshair";
+        canvas.style.cursor = GAME_CURSOR;
     }
     else if (key === "heart") { player.maxHp++; player.hp = Math.min(player.maxHp, player.hp + v); updateHearts(); Sound.play("heal"); }
     run.owned.push({ key, rarity });
@@ -224,7 +224,7 @@ function effectiveGravity() {
     return gr;
 }
 function adrenalineMul() { return run ? run.stats.jumpMul : 1; }
-function effectiveMaxRunSpeed() { return MAX_SPEED_RUN * adrenalineMul() * (curChar().speedMul || 1); }
+function effectiveMaxRunSpeed() { return MAX_SPEED_RUN * adrenalineMul() * (curChar().speedMul || 1) * chaosSpeedMul(); }
 function runBuildTime() { return RUN_BUILD_TIME_BASE; }
 
 // ===== NOVI POKUSAJ (run) =====
@@ -244,6 +244,7 @@ function resetRun() {
         hook: null, hookCd: 0,
         hp: curChar().hp || MAX_HP, maxHp: curChar().hp || MAX_HP, invuln: 0, slowT: 0,
         throwCd: 0, throwT: 0, gliding: false,
+        airJumpUsed: false, dashT: 0, dashCd: 0, dashDir: 1, pounding: false,
         animT: 0
     };
     camera = { top: -VH + 36 };
@@ -259,6 +260,7 @@ function resetRun() {
         zoneShown: 0,
         arenas: [], bossCount: 0, activeArena: null, bossesBeaten: 0,
         rowsIntoBiome: 0, kills: 0,
+        points: 0, powers: {}, chaos: {},   // bodovi od ubijenih cudovista i kupljene moci (powers.js)
         highestGeneratedRow: 0,
         lastRowY: 0,
         lastCenterTile: 10
@@ -270,10 +272,15 @@ function resetRun() {
     foeShots = [];
     pShots = [];
     throwReq = null;
+    floatTexts = [];
+    powerReq = null;
+    resetChaos();
     boss = null;
     hideBossBar();
     shake = 0;
     updateHearts();
+    updatePointsHud(false);
+    refreshPowerButtons();
     particles = [];
     platforms = [];
     // pod preko cijele sirine tornja - po njemu se moze slobodno trcati
@@ -450,7 +457,7 @@ function zoneAtWorldY(y) {
 }
 
 // ===== INPUT =====
-const keys = { left: false, right: false, jumpHeld: false, throwHeld: false };
+const keys = { left: false, right: false, jumpHeld: false, throwHeld: false, rocket: false };
 let jumpBufferTimer = 0;
 // zahtjev za bacanje oruzja: kratko se pamti ako je oruzje jos na cooldownu
 // aim = tocka u svijetu (mis) ili null (baci u smjeru pogleda)
@@ -471,6 +478,10 @@ window.addEventListener("keydown", (e) => {
         if (!e.repeat) requestThrow(null);
         keys.throwHeld = true;
     }
+    // moci: Shift = trzaj, dolje = udar o tlo
+    if (e.key === "Shift" && !e.repeat) requestPower("dash");
+    if (e.key === "e" || e.key === "E") keys.rocket = true;          // kaos: Raketne cizme
+    if ((e.key === "ArrowDown" || e.key === "s" || e.key === "S") && !e.repeat) { requestPower("pound"); if (state === "playing") e.preventDefault(); }
 });
 // ----- zvuk: tipka M ili gumb u kutu ukljucuje/iskljucuje -----
 const btnSound = document.getElementById("btnSound");
@@ -493,8 +504,9 @@ window.addEventListener("keyup", (e) => {
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
     if (isJumpKey(e.key)) keys.jumpHeld = false;
     if (isThrowKey(e.key)) keys.throwHeld = false;
+    if (e.key === "e" || e.key === "E") keys.rocket = false;
 });
-window.addEventListener("blur", () => { keys.left = keys.right = keys.jumpHeld = keys.throwHeld = false; });
+window.addEventListener("blur", () => { keys.left = keys.right = keys.jumpHeld = keys.throwHeld = keys.rocket = false; });
 
 function bindTouchButton(el, onDown, onUp) {
     el.addEventListener("touchstart", (e) => { e.preventDefault(); onDown(); }, { passive: false });
@@ -508,6 +520,9 @@ bindTouchButton(document.getElementById("btnLeft"), () => keys.left = true, () =
 bindTouchButton(document.getElementById("btnRight"), () => keys.right = true, () => keys.right = false);
 bindTouchButton(document.getElementById("btnJump"), () => { jumpBufferTimer = JUMP_BUFFER; keys.jumpHeld = true; }, () => keys.jumpHeld = false);
 bindTouchButton(document.getElementById("btnThrow"), () => { requestThrow(null); keys.throwHeld = true; }, () => keys.throwHeld = false);
+bindTouchButton(document.getElementById("btnDash"), () => requestPower("dash"));
+bindTouchButton(document.getElementById("btnPound"), () => requestPower("pound"));
+bindTouchButton(document.getElementById("btnRocket"), () => keys.rocket = true, () => keys.rocket = false);
 
 // ----- mis: lijevi klik = kuka (ako je imas) ili bacanje, desni klik = bacanje prema misu -----
 let hookRequest = null;
@@ -588,7 +603,7 @@ function startRun() {
     hud.hidden = false;
     touchControls.hidden = !isTouchDevice();
     hudRelic.hidden = true;
-    canvas.style.cursor = "crosshair";                // nisan za bacanje misem
+    canvas.style.cursor = GAME_CURSOR;                // nisan za bacanje misem
     // dodirni gumb za bacanje prikazuje oruzje odabranog lika
     const wk = curChar().weapon;
     if (!weaponIcons[wk]) weaponIcons[wk] = weaponIconURL(wk);
@@ -723,6 +738,17 @@ function updateRelicHud() {
         parts.push('<span style="color:' + RARITIES[b.rarity].color + '">' + UPGRADES_RUN[k].name + (b.n > 1 ? " x" + b.n : "") + "</span>");
     });
     if (run.secondWindCharges > 0) parts.push('<span style="color:#a7f3d0">Second Wind x' + run.secondWindCharges + "</span>");
+    // kupljene moci (stit i zub pokazuju koliko im fali do punjenja)
+    POWER_ORDER.forEach(k => {
+        if (!hasPower(k)) return;
+        const p = POWERS[k], st = run.powers[k];
+        let extra = "";
+        if (k === "shield") extra = st.charged ? " ON" : " " + st.charge + "/" + SHIELD_CHARGE;
+        if (k === "vampire") extra = " " + st.kills + "/" + VAMPIRE_KILLS;
+        parts.push('<span style="color:' + p.color + '">' + p.name + extra + "</span>");
+    });
+    // odabrane kaos moci (boja kategorije)
+    CHAOS_ORDER.forEach(k => { if (hasChaos(k)) parts.push('<span style="color:' + CHAOS_CATS[CHAOS[k].cat].color + '">' + CHAOS[k].name + "</span>"); });
     hudRelic.hidden = !parts.length;
     hudRelic.innerHTML = parts.join('<span class="hud-sep"> | </span>');
 }
@@ -778,7 +804,7 @@ function closeRunShop() {
 function renderRunShop(animateIn) {
     const shop = activeShop;
     document.getElementById("runShopHint").textContent = shop.chosen >= 0
-        ? "The merchant nods. Good choice, little ninja."
+        ? "The merchant nods. Good choice, " + (curChar().greet || "little hero") + "."
         : "Take ONE card, free of charge. Choose wisely.";
     const list = document.getElementById("runShopList");
     list.innerHTML = "";
@@ -823,6 +849,8 @@ function renderRunShop(animateIn) {
         list.appendChild(card);
         shopCards.push({ canvas: cv, key: offer.key, rarity: offer.rarity, seed: i * 1.7 });
     });
+    renderPowerShop();
+    renderChaosShop(activeShop);
 }
 
 // ----- animirane ikone na karticama -----
@@ -989,10 +1017,10 @@ function frame(t) {
     lastT = t;
     if (dt > 0.05) dt = 0.05;
     time += dt;
-    if (state === "playing") update(dt);
+    if (state === "playing") update(dt * chaosTimeScale());   // Pohlepa ubrzava cijelu igru
     else updateAmbient(dt);
     render();
-    if (state === "shop") animateShopCards();
+    if (state === "shop") { animateShopCards(); animatePowerCards(); animateChaosCards(); }
     else if (charCards.length && charScreenOpen()) animateCharCards();
     requestAnimationFrame(frame);
 }
@@ -1042,7 +1070,7 @@ function update(dt) {
     });
 
     // --- horizontalno kretanje + zalet ---
-    const dir = (keys.left ? -1 : 0) + (keys.right ? 1 : 0);
+    const dir = chaosDir((keys.left ? -1 : 0) + (keys.right ? 1 : 0));   // Kockica sudbine moze obrnuti kontrole
     const grounded = player.onGround;
     if (dir !== 0) {
         if (dir === player.runDir) player.runTime += dt;
@@ -1078,13 +1106,18 @@ function update(dt) {
     if (player.wallTimer > 0) player.wallTimer -= dt;
 
     if (jumpBufferTimer > 0) {
-        if (player.coyote > 0) {
-            let v = (JUMP_V + Math.abs(player.vx) * JUMP_SPEED_BONUS) * adrenalineMul() * (player.slowT > 0 ? 0.85 : 1);
+        if (player.coyote > 0 && chaosTeleportJump()) {
+            jumpBufferTimer = 0;                          // kaos: Blink Jump - teleport umjesto skoka
+            chaosOnJump();
+        } else if (player.coyote > 0) {
+            let v = (JUMP_V + Math.abs(player.vx) * JUMP_SPEED_BONUS) * adrenalineMul() * (player.slowT > 0 ? 0.85 : 1) * chaosJumpMul();
+            chaosOnJump();
             Sound.play(player.boostReady ? "boostJump" : "jump");
             if (player.boostReady) {
                 // BOOST skok
                 v *= BOOST_JUMP_MUL + run.stats.boostJump;
                 player.boostTrail = 0.75;
+                onBoostJump();
                 player.trail = [];
                 spawn(player.x + PLAYER_W / 2, player.y + PLAYER_H, 16, { col: BOOST_COL, speed: 70, spread: 2.2, angle: Math.PI / 2, life: 0.5, jitter: 8 });
                 spawn(player.x + PLAYER_W / 2, player.y + PLAYER_H, 10, { col: BOOST_COL, speed: 55, spread: 0.9, angle: -Math.PI / 2 - player.facing * 0.3, life: 0.4 });
@@ -1109,6 +1142,7 @@ function update(dt) {
             player.wallTimer = 0;
             jumpBufferTimer = 0;
             const wx = side < 0 ? INNER_L : INNER_R;
+            chaosOnJump();
             Sound.play("wallJump");
             spawn(wx, player.y + PLAYER_H / 2, 7, { col: DUST, speed: 45, angle: side < 0 ? 0 : Math.PI, spread: 1.6, life: 0.4 });
         } else if (player.wallTimer > 0 && player.gloveJumpsLeft > 0 && player.wallSide === player.lastWallJumpSide) {
@@ -1123,22 +1157,30 @@ function update(dt) {
             player.wallTimer = 0;
             jumpBufferTimer = 0;
             const wx = side < 0 ? INNER_L : INNER_R;
+            chaosOnJump();
             Sound.play("wallJump");
             spawn(wx, player.y + PLAYER_H / 2, 8, { col: ["#e8c070", "#c9a24a", "#9a9ea7"], speed: 40, angle: side < 0 ? 0 : Math.PI, spread: 1.2, life: 0.4 });
+        } else if (!hooking && tryAirJump()) {
+            jumpBufferTimer = 0;
+            chaosOnJump();                          // moc Dupli skok
         }
     }
 
+    // --- moci: trzaj (Shift) i udar o tlo (dolje) ---
+    const dashing = updatePowers(dt, hooking);
+    const rocketing = chaosRocket(dt, hooking);         // kaos: Raketne cizme (E)
+
     // --- gravitacija i klizanje niz zid ---
-    if (!hooking) player.vy = Math.min(MAX_FALL * (biomeGravity() < 1 ? 0.75 : 1), player.vy + effectiveGravity() * dt);
+    if (!hooking && !dashing) player.vy = Math.min(MAX_FALL * (biomeGravity() < 1 ? 0.75 : 1), player.vy + effectiveGravity() * dt);
     // Kapetan Skoro: drzanjem skoka dok pada lebdi na plastu
     player.gliding = false;
-    if (curChar().glide && !hooking && !player.onGround && keys.jumpHeld && player.vy > GLIDE_FALL) {
+    if (curChar().glide && !hooking && !dashing && !rocketing && !player.pounding && !player.onGround && keys.jumpHeld && player.vy > GLIDE_FALL) {
         player.vy = Math.max(GLIDE_FALL, player.vy - 1700 * dt);     // plast brzo zakoci pad, pa lagano lebdi
         player.gliding = true;
         if (Math.random() < 0.25) spawn(player.x + PLAYER_W / 2 - player.facing * 5, player.y + 8, 1, { col: ["#e8582a", "#ffb030"], speed: 12, angle: -Math.PI / 2, spread: 1.2, life: 0.35 });
     }
     player.wallSliding = false;
-    if (!hooking && !player.onGround && player.touchWall !== 0 && dir === player.touchWall && player.vy > WALL_SLIDE_MAX) {
+    if (!hooking && !player.pounding && !player.onGround && player.touchWall !== 0 && dir === player.touchWall && player.vy > WALL_SLIDE_MAX) {
         player.vy = WALL_SLIDE_MAX;
         player.wallSliding = true;
         if (Math.random() < 0.3) spawn(player.touchWall < 0 ? INNER_L + 1 : INNER_R - 1, player.y + 2, 1, { col: DUST, speed: 8, life: 0.3 });
@@ -1162,7 +1204,7 @@ function update(dt) {
         const under = a.bridge.y + 15;
         if (player.y < under && player.prevY >= under - 1 && player.y + PLAYER_H > a.bridge.y) {
             player.y = under;
-            if (player.vy < 0) { player.vy = 0; Sound.play("clank"); }
+            if (player.vy < 0) { player.vy = 0; Sound.play("clank"); chaosRubberCeiling(); }
             if (player.hook) player.hook = null;
         }
     }
@@ -1201,6 +1243,7 @@ function update(dt) {
         else if (throwReq.t <= 0) throwReq = null;
     } else if (keys.throwHeld && player.throwCd <= 0) throwWeapon(null);
     updatePlayerShots(dt);
+    updateChaos(dt);
     if (player.hp <= 0 && !playerDown()) return;
 
     // --- polozaj igraca (za trgovca) ---
@@ -1245,6 +1288,7 @@ function update(dt) {
     bgChunks.forEach((ch, k) => { if (ch.ci > bgTopChunk + Math.ceil(VH / CHUNK_H) + 3) bgChunks.delete(k); });
 
     updateParticles(dt);
+    updateFloatTexts(dt);
 
     // --- smrt: pao ispod ekrana ---
     if (player.y > camera.top + VH + 24) {
@@ -1300,11 +1344,13 @@ function shakeScreen(t) { shake = Math.max(shake, t); }
 // ozljeda igraca; vraca true ako je udarac prosao (nije bilo neranjivosti)
 function hurtPlayer(dmg, srcX) {
     if (state !== "playing" || player.invuln > 0 || player.hp <= 0) return false;
+    if (player.dashT > 0) return false;               // Sjenoviti trzaj: neranjiv dok traje
+    if (shieldBlock(srcX)) return false;              // Stit proguta udarac
     player.hp -= dmg;
     player.invuln = INVULN_TIME;
     const dir = Math.sign(player.x + PLAYER_W / 2 - srcX) || -player.facing;
-    player.vx = dir * 170;
-    player.vy = Math.min(player.vy, -230);
+    player.vx = dir * 170 * chaosKnockMul();
+    player.vy = Math.min(player.vy, hasChaos("rubber") ? -340 : -230);
     player.onGround = false;
     player.standingPlatform = null;
     if (player.hook) { player.hook = null; player.hookCd = run.hook ? run.hook.cd * 0.5 : 0; }
@@ -1440,6 +1486,7 @@ function hitWall(side) {
         if (player.vy < 0 && player.lastBounceSide !== side) player.vy -= WALL_BOUNCE_LIFT;
         player.lastBounceSide = side;
         player.wallSpeed = impact;
+        chaosWallBounce(side, impact);                // kaos: Rikoset
         spawn(side < 0 ? INNER_L : INNER_R, player.y + PLAYER_H / 2, 4, { col: DUST, speed: 30, angle: side < 0 ? 0 : Math.PI, spread: 1.4, life: 0.3 });
     } else {
         if (Math.sign(player.vx) === side) player.vx = 0;
@@ -1452,6 +1499,8 @@ function landOn(p, wasGround, fallSpeed) {
     // ali ne u prvom trenutku kad se kuka tek zakacila dok jos stojis na tlu
     if (player.hook && player.hook.state === "attached" && player.hook.t > 0.1) releaseHook();
     player.y = p.y - PLAYER_H;
+    player.airJumpUsed = false;
+    if (player.pounding) poundImpact();
     if (p.lava) {                                    // pod arene Lavnog Crva je lava: ozljedi i baci uvis
         hurtPlayer(1, player.x + PLAYER_W / 2 + (Math.random() - 0.5));
         player.vy = -430;
@@ -1479,6 +1528,7 @@ function landOn(p, wasGround, fallSpeed) {
             spawn(player.x + PLAYER_W / 2, p.y, 6, { col: DUST, speed: 30, spread: 2.6, life: 0.35, jitter: 8 });
         }
         if (p.type === "crumbling" && p.crumbleTimer === null) { p.crumbleTimer = CRUMBLE_DELAY; Sound.play("crumble"); }
+        chaosRubberLand(fallSpeed);                      // kaos: Gumeni lik odskace od poda
     }
 
     if (p.row > run.lastLandedRow) {
@@ -1583,8 +1633,11 @@ function render() {
     drawHook(camY);
 
     // --- igrac i njegovo oruzje ---
+    drawChaosBack(camY);
     drawPlayer(camY);
+    drawPowerFx(camY);
     drawPlayerShots(camY);
+    drawChaosFront(camY);
 
     // --- nisan za kuku ---
     drawCrosshair(camY);
@@ -1596,6 +1649,7 @@ function render() {
         g.fillRect(OX + Math.round(p.x), Math.round(p.y) - camY, p.len || p.size, p.size);
     });
     g.globalAlpha = 1;
+    drawFloatTexts(camY);
 
     // --- upozorenja i projektili (uvijek na vrhu, da se jasno vide) ---
     drawEnemies(camY, 1);
@@ -1744,10 +1798,14 @@ function drawCrosshair(camY) {
     const inRange = Math.hypot(mx - pcx, my - pcy) <= run.hook.range;
     const ready = player.hookCd <= 0 && !player.hook;
     const col = !ready ? "#6b6e77" : (inRange ? "#7dffb4" : "#ff8a6a");
+    // crveni CSS nisan ostaje u sredini; oko njega 4 kutna ugla u boji dometa kuke
+    const o = ready ? 6 + (Math.floor(time * 4) % 2) : 6;
     g.fillStyle = col;
-    g.fillRect(mx - 4, my, 3, 1); g.fillRect(mx + 2, my, 3, 1);
-    g.fillRect(mx, my - 4, 1, 3); g.fillRect(mx, my + 2, 1, 3);
-    if (ready && Math.floor(time * 4) % 2 === 0) P(g, mx, my, col);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => {
+        const cx = mx + sx * o, cy = my + sy * o;
+        g.fillRect(sx > 0 ? cx - 2 : cx, cy, 3, 1);
+        g.fillRect(cx, sy > 0 ? cy - 2 : cy, 1, 3);
+    });
 }
 
 function glowsDraw(img, x, y, a) {
@@ -1849,6 +1907,7 @@ function drawPlayer(camY) {
     }
     const fk = facing < 0 ? "l" : "r";
     const spr = curFrames()[key][fk];
+    p._ak = key; p._fk = fk;                          // za kaos sjenu
     const sx = OX + Math.round(p.x) - 3;
     const sy = Math.round(p.y) - camY - 2;
 
@@ -1866,7 +1925,9 @@ function drawPlayer(camY) {
     // mala sjena na platformi
     if (p.onGround) { g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(sx + 4, sy + 16, 8, 1); }
     // nakon udarca ninja trepce dok je neranjiv
+    g.globalAlpha = chaosPlayerAlpha();                // kockica: nevidljivost
     if (!(p.invuln > 0 && Math.floor(time * 16) % 2 === 0)) g.drawImage(spr, sx, sy);
+    g.globalAlpha = 1;
     if (p.slowT > 0) {                               // paukova mreza na ninji
         g.globalAlpha = Math.min(1, p.slowT);
         line(g, sx + 3, sy + 3, sx + 12, sy + 14, "#eef2f8"); line(g, sx + 12, sy + 3, sx + 3, sy + 14, "#eef2f8");

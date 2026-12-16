@@ -157,8 +157,10 @@ function throwWeapon(aim) {
         dx /= d; dy /= d;
         if (Math.abs(dx) > 0.05) player.facing = Math.sign(dx);
     }
+    const n0 = pShots.length;
     w.fire(cx + player.facing * 4, cy, dx, dy);
-    player.throwCd = w.cd;
+    for (let i = n0; i < pShots.length; i++) chaosTagShot(pShots[i]);   // Divlja magija
+    player.throwCd = w.cd * chaosThrowCdMul();
     player.throwT = 0.18;
     Sound.play(w.sound);
     return true;
@@ -168,7 +170,8 @@ function throwWeapon(aim) {
 function weaponHit(e, hb) {
     if (e.stompCd > 0) return "pass";
     const def = EN[e.type];
-    const res = def.stomp ? def.stomp(e) : "kill";
+    let res = def.stomp ? def.stomp(e) : "kill";
+    if (res === "hit" && chaosDmg() > 1 && def.stomp(e) === "kill") res = "kill";   // Staklena kost: dupla steta
     e.bigBounce = false;                                     // meteor pogoden oruzjem ne baca igraca
     if (res === "kill") { killEnemy(e); return "hit"; }
     if (res === "hit") { e.flash = 0.35; e.stompCd = 0.15; Sound.play("stomp"); return "hit"; }
@@ -189,6 +192,7 @@ function shotHitsBox(s, hb) { return s.x + s.r > hb.x && s.x - s.r < hb.x + hb.w
 function explodePotion(s) {
     if (s.exploded) return;
     s.exploded = true; s.life = 0;
+    chaosElementHit(s, null);
     const R2 = 26;
     spawn(s.x, s.y, 22, { col: ["#7cff6a", "#c8ff9a", "#3ad06a", "#ffffff"], speed: 80, spread: 6.3, life: 0.5 });
     Sound.play("potionBoom");
@@ -249,6 +253,7 @@ function updatePlayerShots(dt) {
             if (s.kind === "potion") { explodePotion(s); break; }
             (s.hitSet = s.hitSet || new Set()).add(e);
             const res = weaponHit(e, hb);
+            if (res !== "pass") chaosElementHit(s, e);         // Divlja magija
             if (res === "blocked" || res === "burn") { if (s.kind === "badge") s.back = true; else s.life = 0; }
             else if (res === "hit" && s.kind !== "badge") { s.pierce = (s.pierce || 1) - 1; if (s.pierce <= 0) s.life = 0; }
         }
@@ -260,6 +265,7 @@ function updatePlayerShots(dt) {
                 else {
                     s.hitBoss = true;
                     if (def.vulnerable(boss) && boss.inv <= 0) hitBoss(boss); else Sound.play("clank");
+                    chaosElementHit(s, null);
                     if (s.kind === "badge") s.back = true; else s.life = 0;
                 }
             }
@@ -333,6 +339,10 @@ function drawPlayerShots(camY) {
         const x = OX + Math.round(s.x), y = Math.round(s.y) - camY;
         if (y < -20 || y > VH + 20) return;
         drawShotSprite(g, s, x, y);
+        if (s.element) {                                   // Divlja magija: obojene iskre oko projektila
+            const c = ELEMENT_COL[s.element];
+            for (let i = 0; i < 3; i++) { const a = time * 9 + i * 2.1; P(g, x + Math.round(Math.cos(a) * 4), y + Math.round(Math.sin(a) * 4), c[i % 2]); }
+        }
     });
 }
 

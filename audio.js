@@ -185,7 +185,49 @@ const Sound = (function () {
         potionThrow() { tone(520, 0.1, { type: "sine", slide: 760, vol: 0.1 }); noise(0.08, { filter: "bandpass", freq: 1500, vol: 0.06 }); },
         potionBoom()  { if (throttle("pboom", 80)) return; noise(0.3, { filter: "highpass", freq: 2500, freqEnd: 900, vol: 0.14 }); tone(260, 0.25, { type: "sine", slide: 90, vol: 0.18 }); tone(1300, 0.06, { type: "triangle", vol: 0.06 }); },
         boomerang()   { noise(0.3, { filter: "bandpass", freq: 700, freqEnd: 2200, vol: 0.12 }); tone(600, 0.12, { type: "square", slide: 900, vol: 0.04 }); },
-        catchBadge()  { tone(1050, 0.05, { type: "square", vol: 0.06 }); tone(1580, 0.08, { type: "triangle", vol: 0.07, at: ac ? ac.currentTime + 0.04 : 0 }); }
+        // ----- sismis: "hik-hik" (kao stucanje), pauk: cvrkutanje + mokri "pljuc" -----
+        batHic()      {
+            if (throttle("bathic", 150)) return;
+            const t = ac.currentTime;
+            [0, 0.13].forEach((d, i) => {
+                tone(700 + i * 180, 0.07, { type: "square", slide: 1500 + i * 300, vol: 0.07, at: t + d });
+                tone(2600 + i * 300, 0.04, { type: "sine", slide: 1800, vol: 0.05, at: t + d + 0.02 });
+                noise(0.03, { filter: "bandpass", freq: 3000, vol: 0.08, at: t + d });
+            });
+        },
+        spiderDrop()  { if (throttle("sdrop", 300)) return; tone(900, 0.35, { type: "triangle", slide: 300, vol: 0.05, vib: 25 }); },
+        spiderChitter() {
+            if (throttle("chitter", 200)) return;
+            const t = ac.currentTime;
+            for (let i = 0; i < 7; i++) noise(0.018, { filter: "bandpass", freq: 2600 + (i % 3) * 900, vol: 0.12, at: t + i * 0.04 + Math.random() * 0.01 });
+            tone(140, 0.3, { type: "sawtooth", slide: 110, vol: 0.04 });
+        },
+        webSpit()     { noise(0.12, { filter: "bandpass", freq: 600, freqEnd: 2500, vol: 0.16 }); tone(260, 0.1, { type: "triangle", slide: 900, vol: 0.1 }); },
+        // ----- moci -----
+        buyPower()    { arp([67, 74, 79, 86], 0.06, { type: "square", vol: 0.1, len: 0.14 }); tone(98, 0.4, { type: "triangle", vol: 0.15 }); },
+        shieldBreak() { tone(1800, 0.3, { type: "triangle", slide: 500, vol: 0.12 }); noise(0.35, { filter: "highpass", freq: 3000, freqEnd: 1000, vol: 0.14 }); },
+        shieldReady() { arp([79, 83, 86, 91], 0.05, { type: "triangle", vol: 0.12, len: 0.12 }); },
+        airJump()     { tone(500, 0.12, { type: "triangle", slide: 1100, vol: 0.12 }); noise(0.1, { filter: "highpass", freq: 4000, vol: 0.05 }); },
+        shadowDash()  { noise(0.18, { filter: "bandpass", freq: 2500, freqEnd: 600, vol: 0.16 }); tone(300, 0.12, { type: "sawtooth", slide: 150, vol: 0.05 }); },
+        poundStart()  { tone(900, 0.15, { type: "square", slide: 300, vol: 0.06 }); },
+        pound()       { tone(70, 0.4, { slide: 35, vol: 0.25 }); noise(0.4, { freq: 900, freqEnd: 80, vol: 0.25 }); },
+        vampHeal()    { arp([64, 67, 71, 76], 0.07, { type: "sawtooth", vol: 0.06, len: 0.15 }); tone(330, 0.4, { type: "triangle", vol: 0.1, vib: 6 }); },
+        catchBadge()  { tone(1050, 0.05, { type: "square", vol: 0.06 }); tone(1580, 0.08, { type: "triangle", vol: 0.07, at: ac ? ac.currentTime + 0.04 : 0 }); },
+        // ----- kaos moci -----
+        chaosTake()   { arp([48, 55, 61, 66, 72], 0.06, { type: "sawtooth", vol: 0.08, len: 0.2 }); noise(0.5, { filter: "bandpass", freq: 500, freqEnd: 3000, vol: 0.1 }); },
+        chaosBoom()   { if (throttle("cboom", 70)) return; noise(0.45, { freq: 1800, freqEnd: 90, vol: 0.26 }); tone(120, 0.3, { slide: 45, vol: 0.16 }); },
+        boing()       { if (throttle("boing", 90)) return; tone(220, 0.22, { type: "sine", slide: 520, vol: 0.14, vib: 14 }); },
+        bombDrop()    { tone(700, 0.06, { type: "square", slide: 400, vol: 0.05 }); noise(0.05, { filter: "highpass", freq: 5000, vol: 0.05 }); },
+        blink()       { tone(1400, 0.15, { type: "triangle", slide: 300, vol: 0.09 }); tone(300, 0.15, { type: "triangle", slide: 1400, vol: 0.07, at: ac ? ac.currentTime + 0.05 : 0 }); },
+        rocketStart() { noise(0.25, { filter: "bandpass", freq: 400, freqEnd: 1600, vol: 0.18 }); tone(90, 0.2, { type: "sawtooth", slide: 160, vol: 0.08 }); },
+        rocket()      { noise(0.14, { filter: "bandpass", freq: 900 + Math.random() * 300, vol: 0.07 }); },
+        zap()         { if (throttle("zap", 50)) return; noise(0.12, { filter: "highpass", freq: 5000, freqEnd: 2000, vol: 0.14 }); tone(1800, 0.1, { type: "square", slide: 600, vol: 0.05 }); },
+        freeze()      { tone(2400, 0.2, { type: "triangle", slide: 1200, vol: 0.07 }); noise(0.25, { filter: "highpass", freq: 6000, vol: 0.06 }); },
+        diceTick()    { tone(1200, 0.025, { type: "square", vol: 0.05 }); },
+        diceHit()     { arp([60, 64, 67, 72], 0.04, { type: "square", vol: 0.08, len: 0.1 }); },
+        spiritGrowl() { tone(110, 0.6, { type: "sawtooth", slide: 80, vol: 0.09, vib: 18 }); },
+        spiritCharge(){ if (throttle("scharge", 200)) return; tone(500, 0.18, { type: "triangle", slide: 1300, vol: 0.06 }); },
+        spiritShove() { noise(0.2, { freq: 900, freqEnd: 200, vol: 0.16 }); tone(160, 0.15, { type: "square", slide: 90, vol: 0.08 }); }
     };
 
     // ----- glazba: jednostavan sekvencer (16-inke) -----
