@@ -21,7 +21,7 @@ const CHAOS = {
     firetrail: { cat: "boom",  name: "Fire Trail",      desc: "You leave fire behind you. It burns monsters and crumbling platforms." },
     dice:      { cat: "rand",  name: "Dice of Fate",    desc: "Every 10 s a random effect for 4 s: double speed, reversed controls, giant jump or invisibility. A rolling dice warns you first." },
     wild:      { cat: "rand",  name: "Wild Magic",      desc: "Every throw gets a random element: fire explodes, ice freezes, lightning jumps on." },
-    teleport:  { cat: "rand",  name: "Blink Jump",      desc: "Sometimes a jump teleports you up or sideways instead. Purple sparkles warn you." },
+    teleport:  { cat: "rand",  name: "Blink Jump",      desc: "Now and then (purple sparkles warn you) a jump blinks you onto a platform above. The blink blasts nearby monsters and shields you for a moment." },
     shadow:    { cat: "clone", name: "Shadow",          desc: "A shadow clone repeats your moves half a second later - stomp explosions too." },
     spirit:    { cat: "clone", name: "Angry Spirit",    desc: "A furious spirit attacks every monster - but sometimes shoves you (it turns red first)." },
     swarm:     { cat: "clone", name: "Swarm",           desc: "Every defeated monster becomes a little ally wisp for a few seconds." },
@@ -143,21 +143,48 @@ function chaosOnJump() {
     }
 }
 // vraca true ako je skok zamijenjen teleportom
+const TELE_CHANCE = 0.12;                        // rijetko - i uvijek najavljeno iskricama
 function chaosTeleportJump() {
     if (!hasChaos("teleport")) return false;
     const go = CX.nextTele;
-    CX.nextTele = Math.random() < 0.3;           // sljedeci skok - unaprijed odluceno, iskrice upozoravaju
+    CX.nextTele = Math.random() < TELE_CHANCE;    // sljedeci skok - unaprijed odluceno, iskrice upozoravaju
     if (!go) return false;
-    spawn(pCx(), pCy(), 14, { col: ["#c46bff", "#f0d0ff", "#ffffff"], speed: 60, spread: 6.3, life: 0.4 });
-    const nx = Math.max(INNER_L, Math.min(INNER_R - PLAYER_W, player.x + (Math.random() - 0.5) * 110));
-    player.x = nx;
-    player.y -= 52 + Math.random() * 26;
+    blinkBlast(pCx(), pCy());                     // udarni val na mjestu odlaska
+    // cilj: najbliza platforma 1-2 reda iznad (nikad preko zapecacenog mosta ili iznad arene u borbi)
+    const feet = player.y + PLAYER_H, a = run.activeArena;
+    let best = null, bd = 1e9;
+    platforms.forEach(p => {
+        if (p.removed || p.sealed || p.type === "floor") return;
+        const up = feet - p.y;
+        if (up < 36 || up > 150) return;
+        if (a && p.y < a.ceilY) return;
+        const cx = Math.max(p.x + 2, Math.min(p.x + p.width - PLAYER_W - 2, player.x));
+        const d = up + Math.abs(cx - player.x) * 0.5;
+        if (d < bd) { bd = d; best = { p, x: cx }; }
+    });
+    if (best) {
+        player.x = best.x; player.y = best.p.y - PLAYER_H; player.vy = 0;
+        player.onGround = true; player.standingPlatform = best.p; player.coyote = COYOTE;
+    } else {
+        player.y -= 60; player.vy = -260;                       // nema platforme: barem jak skok gore
+        player.onGround = false; player.standingPlatform = null; player.coyote = 0;
+    }
     player.prevY = player.y;
-    player.vy = -170;
-    player.onGround = false; player.standingPlatform = null; player.coyote = 0;
-    spawn(pCx(), pCy(), 14, { col: ["#c46bff", "#f0d0ff", "#ffffff"], speed: 60, spread: 6.3, life: 0.4 });
+    player.invuln = Math.max(player.invuln, 0.7);              // kratka zastita nakon bljeska
+    blinkBlast(pCx(), pCy());                     // udarni val na mjestu dolaska
     Sound.play("blink");
     return true;
+}
+
+// ljubicasti udarni val teleporta: pogodi cudovista u blizini
+function blinkBlast(x, y) {
+    CX.booms.push({ x, y, r: 26, t: 0, cols: ["#c46bff", "#f0d0ff"] });
+    spawn(x, y, 14, { col: ["#c46bff", "#f0d0ff", "#ffffff"], speed: 70, spread: 6.3, life: 0.4 });
+    enemies.forEach(e => {
+        if (e.dead || e.intang) return;
+        const hb = EN[e.type].box ? EN[e.type].box(e) : e;
+        if (hb && Math.hypot(hb.x + hb.w / 2 - x, hb.y + hb.h / 2 - y) < 26 + Math.max(hb.w, hb.h) / 2) weaponHit(e, hb);
+    });
 }
 
 // ----- Raketne cizme -----
@@ -394,7 +421,7 @@ function drawChaosFront(camY) {            // iznad igraca: eksplozije, munje, d
         const k = b.t / 0.3, r = Math.round(b.r * (0.4 + k * 0.8));
         g.globalAlpha = 1 - k;
         const x = OX + Math.round(b.x), y = Math.round(b.y) - camY;
-        for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; P(g, Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), i % 2 ? "#ffd27a" : "#ff6a1a"); }
+        for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; P(g, Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), (b.cols || ["#ff6a1a", "#ffd27a"])[i % 2]); }
         g.globalAlpha = 1;
     });
     CX.bolts.forEach(b => {
@@ -468,7 +495,7 @@ function renderChaosShop(shop) {
     if (!shop.chaosOffers) {
         const pool = CHAOS_ORDER.filter(k => !hasChaos(k));
         for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-        shop.chaosOffers = pool.slice(0, 3);
+        shop.chaosOffers = pool.slice(0, 2);
         shop.chaosChosen = null;
     }
     list.innerHTML = "";

@@ -115,6 +115,7 @@ loadMeta();
 
 // ===== TUNABLES (sve u "pixel" jedinicama) =====
 const GRAVITY = 950;
+const FALL_GRAVITY_MUL = 1.3;   // nakon vrha skoka lik pada brze nego sto se dize - skok je "cvrsci"
 const JUMP_V = 330;
 const JUMP_SPEED_BONUS = 0.55;    // zalet dodaje snagu skoku
 const MAX_FALL = 520;
@@ -244,7 +245,7 @@ function resetRun() {
         hook: null, hookCd: 0,
         hp: curChar().hp || MAX_HP, maxHp: curChar().hp || MAX_HP, invuln: 0, slowT: 0,
         throwCd: 0, throwT: 0, gliding: false,
-        airJumpUsed: false, dashT: 0, dashCd: 0, dashDir: 1, pounding: false,
+        airJumpUsed: false, dashT: 0, dashCd: 0, dashDir: 1, pounding: false, slowmoT: 0, slowmoCd: 0,
         animT: 0
     };
     camera = { top: -VH + 36 };
@@ -480,6 +481,7 @@ window.addEventListener("keydown", (e) => {
     }
     // moci: Shift = trzaj, dolje = udar o tlo
     if (e.key === "Shift" && !e.repeat) requestPower("dash");
+    if ((e.key === "q" || e.key === "Q") && !e.repeat) requestPower("slowmo");
     if (e.key === "e" || e.key === "E") keys.rocket = true;          // kaos: Raketne cizme
     if ((e.key === "ArrowDown" || e.key === "s" || e.key === "S") && !e.repeat) { requestPower("pound"); if (state === "playing") e.preventDefault(); }
 });
@@ -523,6 +525,7 @@ bindTouchButton(document.getElementById("btnThrow"), () => { requestThrow(null);
 bindTouchButton(document.getElementById("btnDash"), () => requestPower("dash"));
 bindTouchButton(document.getElementById("btnPound"), () => requestPower("pound"));
 bindTouchButton(document.getElementById("btnRocket"), () => keys.rocket = true, () => keys.rocket = false);
+bindTouchButton(document.getElementById("btnSlow"), () => requestPower("slowmo"));
 
 // ----- mis: lijevi klik = kuka (ako je imas) ili bacanje, desni klik = bacanje prema misu -----
 let hookRequest = null;
@@ -591,13 +594,40 @@ function goMainMenu() {
 
 const btnThrow = document.getElementById("btnThrow");
 const weaponIcons = {};
+// ===== TEST: odabir pocetnog bioma (privremeno, kasnije se mice) =====
+let startBiome = 0;
+try { startBiome = Math.max(0, Math.min(BIOMES.length - 1, parseInt(localStorage.getItem("roguetower_start_biome")) || 0)); } catch (e) { startBiome = 0; }
+function setStartBiome(k) {
+    startBiome = k;
+    try { localStorage.setItem("roguetower_start_biome", k); } catch (e) { }
+    document.querySelectorAll(".biome-pick button").forEach((b, i) => b.classList.toggle("sel", i === k));
+}
+// izgradi toranj do trgovca ispod bioma k, proglasi ranije bossove pobijedenima i stavi lika na most
+function applyStartBiome(k) {
+    if (k <= 0) return;
+    run.testStart = true;                             // ne racuna se kao rekord
+    let guard = 0;
+    while (run.arenas.length < k && guard++ < 3000) generateRow();
+    run.arenas.forEach(a => { a.state = "won"; a.bridge.sealed = false; });
+    run.bossesBeaten = k;
+    const br = run.arenas[k - 1].bridge;
+    enemies = enemies.filter(e => e.y < br.y - 40);
+    platforms = platforms.filter(p => p.y <= br.y + 2);
+    player.x = INNER_L + 16; player.y = br.y - PLAYER_H; player.prevY = player.y;
+    player.vx = 0; player.vy = 0; player.onGround = true; player.standingPlatform = br;
+    camera.top = br.y - VH + 36;
+    run.maxHeightPx = -player.y;
+    while (run.lastRowY > camera.top - 300) generateRow();
+}
+
 function startRun() {
     state = "playing";
     resetRun();
+    applyStartBiome(startBiome);
     jumpBufferTimer = 0;
     keys.jumpHeld = keys.throwHeld = false;
     Sound.play("start");
-    Sound.restartTheme("castle");
+    Sound.restartTheme(startBiome > 0 ? BIOMES[startBiome].music : "castle");
     Sound.duck(false);
     showScreen(null);
     hud.hidden = false;
@@ -675,7 +705,7 @@ function endRun() {
     Sound.duck(true);
     const heightM = Math.floor(run.maxHeightPx / PIXELS_PER_METER);
     let isRecord = false;
-    if (heightM > bestHeightM) { bestHeightM = heightM; isRecord = true; }
+    if (heightM > bestHeightM && !run.testStart) { bestHeightM = heightM; isRecord = true; }
     saveMeta();
 
     document.getElementById("finalHeight").textContent = heightM;
@@ -692,6 +722,14 @@ function endRun() {
 }
 
 document.getElementById("btnStart").addEventListener("click", openCharSelect);
+// TEST: gumbi za odabir pocetnog bioma u glavnom izborniku
+BIOMES.forEach((bm, i) => {
+    const b = document.createElement("button");
+    b.textContent = (i + 1) + ". " + bm.name.replace(/^The /, "");
+    b.addEventListener("click", () => setStartBiome(i));
+    document.getElementById("biomePick").appendChild(b);
+});
+setStartBiome(startBiome);
 document.getElementById("btnRetry").addEventListener("click", startRun);              // isti lik
 document.getElementById("btnChangeChar").addEventListener("click", openCharSelect);
 document.getElementById("btnCharsBack").addEventListener("click", closeCharSelect);
@@ -774,7 +812,7 @@ function openRunShop(plat) {
     if (!shop.offers) {
         const pool = Object.keys(UPGRADES_RUN);
         for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-        shop.offers = pool.slice(0, 3).map(key => ({ key, rarity: rollRarity(key, shop.index) }));
+        shop.offers = pool.slice(0, 2).map(key => ({ key, rarity: rollRarity(key, shop.index) }));
         shop.chosen = -1;
     }
     activeShop = shop;
@@ -805,7 +843,7 @@ function renderRunShop(animateIn) {
     const shop = activeShop;
     document.getElementById("runShopHint").textContent = shop.chosen >= 0
         ? "The merchant nods. Good choice, " + (curChar().greet || "little hero") + "."
-        : "Take ONE card, free of charge. Choose wisely.";
+        : "Two cards - only ONE can be yours. Choose wisely.";
     const list = document.getElementById("runShopList");
     list.innerHTML = "";
     shopCards = [];
@@ -1044,19 +1082,20 @@ function updateParticles(dt) {
 
 function update(dt) {
     player.animT += dt;
+    const wdt = dt * worldScale();                       // usporeno vrijeme: svijet sporije, igrac normalno
 
     // --- platforme ---
     platforms.forEach(p => {
         p.dx = 0;
         if (p.type === "moving" && !p.removed) {
             const old = p.x;
-            p.x += p.vx * dt;
+            p.x += p.vx * wdt;
             if (p.x < p.minX) { p.x = p.minX; p.vx *= -1; }
             if (p.x > p.maxX) { p.x = p.maxX; p.vx *= -1; }
             p.dx = p.x - old;
         }
         if (p.type === "crumbling" && p.crumbleTimer !== null && !p.removed) {
-            p.crumbleTimer -= dt;
+            p.crumbleTimer -= wdt;
             if (Math.random() < 0.5) spawn(p.x + Math.random() * p.width, p.y + 12, 1, { col: ["#9a7a5f", "#6b523f"], speed: 10, grav: 400, life: 0.6, angle: Math.PI / 2 });
             if (p.crumbleTimer <= 0) {
                 p.removed = true;
@@ -1171,7 +1210,7 @@ function update(dt) {
     const rocketing = chaosRocket(dt, hooking);         // kaos: Raketne cizme (E)
 
     // --- gravitacija i klizanje niz zid ---
-    if (!hooking && !dashing) player.vy = Math.min(MAX_FALL * (biomeGravity() < 1 ? 0.75 : 1), player.vy + effectiveGravity() * dt);
+    if (!hooking && !dashing) player.vy = Math.min(MAX_FALL * (biomeGravity() < 1 ? 0.75 : 1), player.vy + effectiveGravity() * (player.vy > 0 ? FALL_GRAVITY_MUL : 1) * dt);
     // Kapetan Skoro: drzanjem skoka dok pada lebdi na plastu
     player.gliding = false;
     if (curChar().glide && !hooking && !dashing && !rocketing && !player.pounding && !player.onGround && keys.jumpHeld && player.vy > GLIDE_FALL) {
@@ -1234,8 +1273,8 @@ function update(dt) {
     if (player.invuln > 0) player.invuln -= dt;
     if (player.slowT > 0) player.slowT -= dt;
     checkArenaStart();
-    updateEnemies(dt);
-    updateBoss(dt);
+    updateEnemies(wdt);
+    updateBoss(wdt);
     // --- oruzje: bacanje (tipka, klik, dodir) i projektili ---
     if (throwReq) {
         throwReq.t -= dt;
@@ -1654,7 +1693,9 @@ function render() {
     // --- upozorenja i projektili (uvijek na vrhu, da se jasno vide) ---
     drawEnemies(camY, 1);
     drawBoss(camY, 1);
+    drawOffscreenWarnings(camY);
 
+    drawSlowmoFx();
     // --- atmosfera ---
     g.drawImage(vignette, 0, 0);
 

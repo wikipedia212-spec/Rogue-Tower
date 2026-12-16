@@ -6,6 +6,8 @@
 //  - Sjenoviti trzaj (Shift): kratki brzi trzaj u stranu, za to vrijeme si neranjiv
 //  - Udar o tlo (dolje u zraku): strmoglavi se dolje, udarni val pogodi cudovista oko tebe
 //  - Vampirski zub: svakih 8 ubijenih cudovista vrati jedno srce
+//  - Trazeci projektil: sve sto bacis skrece prema najblizem cudovistu
+//  - Usporeno vrijeme (Q): svijet se 3 s krece upola sporije, a ti normalno - vise vremena za reakciju
 
 const POWERS = {
     shield:  { name: "Guardian Shield", cost: 15, color: "#5ad8ff",
@@ -17,9 +19,16 @@ const POWERS = {
     pound:   { name: "Ground Pound", cost: 14, color: "#ffb04a",
                desc: "DOWN in mid-air: slam down. The shockwave hits monsters near you." },
     vampire: { name: "Vampire Fang", cost: 18, color: "#ff5a6a",
-               desc: "Every 8 monsters you defeat heal 1 heart." }
+               desc: "Every 8 monsters you defeat heal 1 heart." },
+    seeker:  { name: "Seeker Throws", cost: 16, color: "#7affd0",
+               desc: "Everything you throw curves toward the nearest monster." },
+    slowmo:  { name: "Slow Motion", cost: 22, color: "#8ab4ff",
+               desc: "Q: for 3 s the world moves at 40% speed - you don't. Recharges in 14 s." }
 };
-const POWER_ORDER = ["shield", "airjump", "dash", "pound", "vampire"];
+const POWER_ORDER = ["shield", "airjump", "dash", "pound", "vampire", "seeker", "slowmo"];
+const SLOWMO_TIME = 3, SLOWMO_CD = 14, SLOWMO_SCALE = 0.4;
+// koliko brzo tece vrijeme za svijet (cudovista, boss, projektili, platforme); igrac uvijek normalno
+function worldScale() { return player && player.slowmoT > 0 ? SLOWMO_SCALE : 1; }
 const SHIELD_CHARGE = 5;          // super skokova za punjenje stita
 const VAMPIRE_KILLS = 8;          // ubijenih cudovista za jedno srce
 const DASH_SPEED = 390, DASH_TIME = 0.17, DASH_CD = 1.4;
@@ -163,6 +172,12 @@ function requestPower(k) { if (state === "playing" && (k === "dash" ? hasDash() 
 
 function updatePowers(dt, hooking) {
     if (player.dashCd > 0) player.dashCd -= dt;
+    if (player.slowmoCd > 0) player.slowmoCd -= dt;
+    if (player.slowmoT > 0) { player.slowmoT -= dt; if (player.slowmoT <= 0) Sound.play("slowOut"); }
+    if (powerReq === "slowmo" && player.slowmoCd <= 0 && player.slowmoT <= 0) {
+        player.slowmoT = SLOWMO_TIME; player.slowmoCd = SLOWMO_CD + SLOWMO_TIME;
+        Sound.play("slowIn");
+    }
     if (powerReq === "dash" && player.dashCd <= 0 && player.dashT <= 0 && !hooking) {
         player.dashT = DASH_TIME * (hasChaos("overdash") ? 3 : 1); player.dashCd = DASH_CD; player.dashDir = player.facing;
         player.pounding = false;
@@ -225,6 +240,8 @@ function refreshPowerButtons() {
     if (bd) bd.hidden = !hasDash();
     const br = document.getElementById("btnRocket");
     if (br) br.hidden = !hasChaos("rocket");
+    const bs = document.getElementById("btnSlow");
+    if (bs) bs.hidden = !hasPower("slowmo");
     if (bp) bp.hidden = !hasPower("pound");
 }
 
@@ -253,6 +270,26 @@ function drawPowerFx(camY) {
         R(g, bx - 1, by - 1, bw + 2, 3, "#0a0b10");
         R(g, bx, by, Math.round(bw * (1 - player.dashCd / DASH_CD)), 1, "#c49aff");
     }
+    // traka usporenog vremena: dok traje se prazni, a zatim se puni (cooldown)
+    if (hasPower("slowmo") && (player.slowmoT > 0 || player.slowmoCd > 0)) {
+        const bw = 12, bx = cx - 6, by = cy + 16;
+        const k = player.slowmoT > 0 ? player.slowmoT / SLOWMO_TIME : 1 - player.slowmoCd / (SLOWMO_CD + SLOWMO_TIME);
+        R(g, bx - 1, by - 1, bw + 2, 3, "#0a0b10");
+        R(g, bx, by, Math.max(0, Math.round(bw * k)), 1, player.slowmoT > 0 ? "#ffffff" : "#8ab4ff");
+    }
+}
+
+// usporeno vrijeme: plavkasti filter i "kazaljke" na rubovima ekrana
+function drawSlowmoFx() {
+    if (!player || !(player.slowmoT > 0)) return;
+    const fade = Math.min(1, player.slowmoT * 3, (SLOWMO_TIME - player.slowmoT) * 6);
+    g.globalAlpha = 0.16 * fade; g.fillStyle = "#3a6aff"; g.fillRect(0, 0, VW, VH);
+    g.globalAlpha = 0.5 * fade;
+    for (let i = 0; i < 8; i++) {                                  // okomite pruge koje polako klize
+        const y = ((time * 20 + i * VH / 8) % VH) | 0;
+        R(g, OX + INNER_L - 2, y, 2, 6, "#8ab4ff"); R(g, OX + INNER_R, y, 2, 6, "#8ab4ff");
+    }
+    g.globalAlpha = 1;
 }
 
 // ----- trgovina: dio s mocima -----
@@ -340,6 +377,26 @@ function drawPowerIcon(q, k, t) {
         if (ph < 0.8) { px(19, dy, "#ff2a4a"); px(19, dy + 1, "#c8102a"); }
         const beat = ph > 0.8 ? 1 : 0;
         q.drawImage(HEART_FULL, 9 - beat, 19 - beat, 14 + beat * 2, 12 + beat * 2);
+    } else if (k === "seeker") {
+        // projektil leti u luku i pogodi sismisa koji nije u ravnoj liniji
+        const ph = (t * 0.8) % 1;
+        const bx = 24, by = 8 + Math.sin(t * 3) * 2;
+        R(q, bx - 3, by, 7, 2, "#3b2a44"); px(bx - 4, by - 1, "#3b2a44"); px(bx + 4, by - 1, "#3b2a44"); px(bx - 1, by, "#ff3a3a"); px(bx + 1, by, "#ff3a3a");
+        q.drawImage(fr.idle0.r, 1, 15);
+        for (let i = 0; i < 12; i++) {                         // zakrivljeni trag
+            const u = Math.max(0, ph - i * 0.03);
+            const x = 10 + u * (bx - 10), y = 20 - Math.sin(u * Math.PI * 0.5) * (20 - by) - Math.sin(u * Math.PI) * 4;
+            px(x, y, i === 0 ? "#ffffff" : (i < 5 ? "#7affd0" : "rgba(122,255,208,0.35)"));
+        }
+        R(q, 0, 30, 32, 2, "#3a3d45");
+    } else if (k === "slowmo") {
+        // sat s kazaljkom koja se vrti sve sporije + plavi valovi
+        const ph = (t * 0.5) % 1, sp = ph < 0.5 ? 1 : 0.25;
+        for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; px(16 + Math.cos(a) * 10, 16 + Math.sin(a) * 10, i % 7 === 0 ? "#ffffff" : "#8ab4ff"); }
+        const a = t * 6 * sp - Math.PI / 2;
+        for (let r = 0; r < 8; r++) px(16 + Math.cos(a) * r, 16 + Math.sin(a) * r, "#ffffff");
+        for (let r = 0; r < 5; r++) px(16 + Math.cos(a * 0.08 - 1) * r, 16 + Math.sin(a * 0.08 - 1) * r, "#8ab4ff");
+        if (sp < 1) { q.globalAlpha = 0.25; q.fillStyle = "#3a6aff"; q.fillRect(0, 0, 32, 32); q.globalAlpha = 1; }
     }
 }
 
@@ -359,4 +416,6 @@ document.documentElement.style.setProperty("--pts-icon", "url(" + PTS_ICON.toDat
     const pound = mk(q => { R(q, 4, 0, 3, 5, "#ffb04a"); R(q, 2, 4, 7, 1, "#ffb04a"); R(q, 3, 5, 5, 1, "#ffb04a"); R(q, 4, 6, 3, 1, "#ffb04a"); R(q, 5, 7, 1, 1, "#ffb04a"); R(q, 0, 9, 11, 2, "#ffffff"); });
     document.documentElement.style.setProperty("--dash-icon", dash);
     document.documentElement.style.setProperty("--pound-icon", pound);
+    const slow = mk(q => { for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; R(q, Math.round(5 + Math.cos(a) * 4.5), Math.round(5 + Math.sin(a) * 4.5), 1, 1, "#8ab4ff"); } R(q, 5, 2, 1, 4, "#ffffff"); R(q, 5, 5, 3, 1, "#ffffff"); });
+    document.documentElement.style.setProperty("--slow-icon", slow);
 })();

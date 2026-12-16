@@ -872,3 +872,40 @@ body {
 .overlay-box .ccard2.chosen { border-color: var(--kc); box-shadow: 0 0 0 3px #0b0c10, 0 0 18px var(--kc); }
 .ccard2.chosen .ccard2-price { background: var(--kc); color: #0b0c10; }
 .overlay-box .ccard2.locked { opacity: 0.35; }
+
+/* ===== TEST: odabir pocetnog bioma (privremeno) ===== */
+.biome-pick-wrap {
+    margin: 0 auto 14px;
+    padding: 8px 8px 10px;
+    border: 2px dashed #5a4a2a;
+    background: rgba(40, 30, 10, 0.35);
+}
+.biome-pick-label {
+    display: block;
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #e3b341;
+    margin-bottom: 6px;
+}
+.biome-pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: center;
+}
+.overlay-box .biome-pick button {
+    width: auto;
+    margin: 0;
+    padding: 5px 8px;
+    font-size: 11px;
+    background: #2a2d35;
+    box-shadow: inset 0 -2px 0 #15161b;
+    color: #b7bcc8;
+}
+.overlay-box .biome-pick button.sel {
+    background: #e3b341;
+    color: #1a1408;
+    box-shadow: inset 0 -2px 0 #9a7420;
+}
+.tbtn-slow { border-color: rgba(138, 180, 255, 0.6); background: var(--slow-icon) center / 30px no-repeat, rgba(255, 255, 255, 0.08); }

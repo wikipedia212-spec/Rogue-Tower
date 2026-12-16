@@ -175,10 +175,27 @@ function drawBoss(camY, pass) {
     const def = BOSS_DEFS[b.type];
     if (pass === 0) {
         if (b.dying && Math.floor(b.st * 12) % 2 === 0) return;
-        def.draw(b, sx, sy);
-        if (b.flash > 0 && Math.floor(time * 20) % 2 === 0) { g.globalAlpha = 0.6; R(g, sx, sy, b.w, b.h, "#ffffff"); g.globalAlpha = 1; }
+        if (b.flash > 0) drawBossHurt(b, def, sx, sy);
+        else def.draw(b, sx, sy);
         if (def.vulnerable(b) && Math.floor(time * 6) % 2 === 0) drawWeakMark(sx + b.w / 2, sy - 6);
     } else if (def.tele) def.tele(b, sx, sy);
+}
+
+// pogoden boss pocrveni u svom obliku: crta se u zaseban sloj pa se oboji samo ono sto je nacrtano
+let bossHurtLayer = null;
+function drawBossHurt(b, def, sx, sy) {
+    if (!bossHurtLayer || bossHurtLayer.c.width !== VW || bossHurtLayer.c.height !== VH) bossHurtLayer = makeCanvas(VW, VH);
+    const L = bossHurtLayer.g, main = g;
+    L.globalCompositeOperation = "source-over"; L.globalAlpha = 1;
+    L.clearRect(0, 0, VW, VH);
+    g = L;
+    try { def.draw(b, sx, sy); } finally { g = main; }
+    L.globalCompositeOperation = "source-atop";
+    L.globalAlpha = Math.min(0.85, 0.35 + b.flash);          // jace na pocetku pa izblijedi
+    L.fillStyle = Math.floor(time * 16) % 2 ? "#ff2a2a" : "#ff6a5a";
+    L.fillRect(0, 0, VW, VH);
+    L.globalCompositeOperation = "source-over"; L.globalAlpha = 1;
+    g.drawImage(bossHurtLayer.c, 0, 0);
 }
 
 // strelica "skoci ovdje" iznad bossa dok je ranjiv
@@ -369,7 +386,7 @@ BOSS_DEFS.king = {
             }
         } else if (b.state === "rubbleWarn") {
             if (b.st > bWarn(b, 1.0)) {
-                b.marks.forEach(x => fireShot("rock", x, b.arena.ceilY + 20, 0, 40, { grav: 600, r: 5, solid: true, life: 3 }));
+                b.marks.forEach(x => fireShot("rock", x, b.arena.ceilY + 20, 0, 40, { grav: 600, r: 5, solid: true, stopAt: b.arena.floor, life: 3 }));
                 Sound.play("rubble");
                 bSet(b, "float");
             }
@@ -731,7 +748,7 @@ BOSS_DEFS.guardian = {
             }
         } else if (b.state === "rubbleWarn" || b.state === "lavaWarn") {
             if (b.st > bWarn(b, 1.0)) {
-                if (b.state === "rubbleWarn") b.marks.forEach(x => fireShot("spark", x, a.ceilY + 20, 0, 60, { grav: 500, r: 4, solid: true, life: 3 }));
+                if (b.state === "rubbleWarn") b.marks.forEach(x => fireShot("spark", x, a.ceilY + 20, 0, 60, { grav: 500, r: 4, solid: true, stopAt: a.floor, life: 3 }));
                 else { b.erupt = b.marks.slice(); Sound.play("erupt"); }
                 bSet(b, b.state === "rubbleWarn" ? "drift" : "lavaCols");
             }

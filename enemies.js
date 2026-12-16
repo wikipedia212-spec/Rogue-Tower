@@ -383,6 +383,7 @@ function updateFoeShots(dt) {
         }
         if (s.solid && s.vy > 0) for (const p of platforms) {       // kamenje pada na platforme
             if (p.removed) continue;
+            if (s.stopAt && p !== s.stopAt) continue;        // kamenje bossa prolazi kroz platforme, razbije se tek o pod arene
             if (s.x > p.x && s.x < p.x + p.width && s.y + s.r >= p.y && s.y + s.r - s.vy * dt <= p.y + 1) {
                 s.life = 0;
                 spawn(s.x, p.y, 8, { col: ["#8a8f9a", "#5a5e68", "#b4b8c0"], speed: 50, spread: 2.6, life: 0.4, grav: 300 });
@@ -1274,4 +1275,39 @@ function drawAttackers(list) {
     g.drawImage(dangerTint.c, 1, 0); g.drawImage(dangerTint.c, -1, 0);
     g.drawImage(dangerTint.c, 0, 1); g.drawImage(dangerTint.c, 0, -1);
     g.drawImage(dangerLayer.c, 0, 0);
+}
+
+// ----- upozorenje za cudovista koja jos nisu na ekranu -----
+// Mali "!" na rubu ekrana pokazuje odakle cudoviste dolazi (iznad ekrana ili sa strane).
+const OFFSCREEN_WARN = 90;               // koliko px izvan ekrana se cudoviste vec najavljuje
+function drawOffscreenWarnings(camY) {
+    if (!run || state !== "playing") return;
+    for (const e of enemies) {
+        if (e.dead || e.type === "meteor") continue;             // meteor ima svoj nisan
+        const cx = eCx(e), bottom = e.y + e.h, sxc = OX + cx;
+        let ax, ay, dir;                                         // dir: "up" | "left" | "right"
+        if (bottom < camY && bottom > camY - OFFSCREEN_WARN) {
+            ax = Math.max(OX + INNER_L + 4, Math.min(OX + INNER_R - 4, sxc)); ay = 2; dir = "up";
+        } else if (e.y - camY > 0 && e.y - camY < VH && sxc < 0 && sxc > -OFFSCREEN_WARN) {
+            ax = 3; ay = Math.round(e.y - camY); dir = "left";
+        } else if (e.y - camY > 0 && e.y - camY < VH && sxc > VW && sxc < VW + OFFSCREEN_WARN) {
+            ax = VW - 4; ay = Math.round(e.y - camY); dir = "right";
+        } else continue;
+        // sto je blize, to jace svijetli
+        const dist = dir === "up" ? camY - bottom : (dir === "left" ? -sxc : sxc - VW);
+        g.globalAlpha = 0.6 + 0.4 * (1 - dist / OFFSCREEN_WARN);
+        const col = isAttacking(e) || Math.floor(time * 6) % 2 ? "#ff3a2a" : "#ffd23a";
+        const x = Math.round(ax);
+        if (dir === "up") {
+            // strelica prema gore + "!" ispod nje
+            R(g, x - 3, ay - 1, 7, 13, "rgba(20,6,6,0.55)");          // tamna podloga da se vidi na svakoj pozadini
+            P(g, x, ay, col); R(g, x - 1, ay + 1, 3, 1, col); R(g, x - 2, ay + 2, 5, 1, col);
+            R(g, x, ay + 4, 1, 4, col); P(g, x, ay + 9, col);
+        } else {
+            const s = dir === "left" ? 1 : -1;                    // strelica prema rubu ekrana
+            P(g, x - s, ay, col); R(g, x, ay - 1, 1, 3, col);
+            R(g, x + s * 3, ay - 4, 1, 5, col); P(g, x + s * 3, ay + 2, col);
+        }
+        g.globalAlpha = 1;
+    }
 }

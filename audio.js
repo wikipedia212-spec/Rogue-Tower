@@ -227,7 +227,9 @@ const Sound = (function () {
         diceHit()     { arp([60, 64, 67, 72], 0.04, { type: "square", vol: 0.08, len: 0.1 }); },
         spiritGrowl() { tone(110, 0.6, { type: "sawtooth", slide: 80, vol: 0.09, vib: 18 }); },
         spiritCharge(){ if (throttle("scharge", 200)) return; tone(500, 0.18, { type: "triangle", slide: 1300, vol: 0.06 }); },
-        spiritShove() { noise(0.2, { freq: 900, freqEnd: 200, vol: 0.16 }); tone(160, 0.15, { type: "square", slide: 90, vol: 0.08 }); }
+        spiritShove() { noise(0.2, { freq: 900, freqEnd: 200, vol: 0.16 }); tone(160, 0.15, { type: "square", slide: 90, vol: 0.08 }); },
+        slowIn()      { tone(520, 0.6, { type: "sine", slide: 130, vol: 0.12 }); tone(780, 0.5, { type: "triangle", slide: 200, vol: 0.05 }); noise(0.5, { filter: "lowpass", freq: 1200, freqEnd: 200, vol: 0.08 }); },
+        slowOut()     { tone(130, 0.35, { type: "sine", slide: 520, vol: 0.1 }); }
     };
 
     // ----- glazba: jednostavan sekvencer (16-inke) -----

@@ -99,7 +99,7 @@ const CHARS = {
     },
     princess: {
         name: "Princess", weapon: "star", color: "#ff8ac0", greet: "your highness",
-        weaponText: "Magic stars - they seek out monsters.",
+        weaponText: "Magic stars - fast, and fly through 2 monsters.",
         traitText: "Royal grace: floaty, lighter jumps.",
         frames: buildCharFrames(PRINCESS_HEAD, PRINCESS_BODY, PRINCESS_OVER, PRINCESS_PAL), hp: 3, gravMul: 0.88
     },
@@ -135,7 +135,7 @@ const WEAPONS = {
     shuriken: { cd: 0.3, sound: "throwStar",
         fire(x, y, dx, dy) { pShots.push({ kind: "shuriken", x, y, vx: dx * 320, vy: dy * 320, life: 0.6, r: 3 }); } },
     star: { cd: 0.5, sound: "magic",
-        fire(x, y, dx, dy) { pShots.push({ kind: "star", x, y, vx: dx * 170, vy: dy * 170, life: 1.3, r: 3, homing: true }); } },
+        fire(x, y, dx, dy) { pShots.push({ kind: "star", x, y, vx: dx * 230, vy: dy * 230, life: 1.0, r: 3, pierce: 2 }); } },
     axe: { cd: 0.65, sound: "axeThrow",
         fire(x, y, dx, dy) { const s = Math.sign(dx) || player.facing; pShots.push({ kind: "axe", x, y, vx: s * 165, vy: -250 + dy * 110, grav: 760, life: 1.6, r: 4, pierce: 3 }); } },
     potion: { cd: 0.75, sound: "potionThrow",
@@ -159,7 +159,10 @@ function throwWeapon(aim) {
     }
     const n0 = pShots.length;
     w.fire(cx + player.facing * 4, cy, dx, dy);
-    for (let i = n0; i < pShots.length; i++) chaosTagShot(pShots[i]);   // Divlja magija
+    for (let i = n0; i < pShots.length; i++) {
+        chaosTagShot(pShots[i]);                                 // Divlja magija
+        if (hasPower("seeker")) pShots[i].homing = true;          // moc Trazeci projektil
+    }
     player.throwCd = w.cd * chaosThrowCdMul();
     player.throwT = 0.18;
     Sound.play(w.sound);
@@ -213,7 +216,7 @@ function updatePlayerShots(dt) {
     for (const s of pShots) {
         s.t = (s.t || 0) + dt;
         s.life -= dt;
-        if (s.homing) {                                      // zvjezdica skrene prema najblizem cudovistu
+        if (s.homing && !s.back) {                           // moc Trazeci projektil: skrene prema najblizem cudovistu
             let best = null, bd = 150;
             enemies.forEach(e => { if (e.dead || e.intang) return; const d = Math.hypot(eCx(e) - s.x, eCy(e) - s.y); if (d < bd) { bd = d; best = e; } });
             if (boss && boss.state !== "intro" && !boss.hidden) { const d = Math.hypot(bCx(boss) - s.x, boss.y + boss.h / 2 - s.y); if (d < bd) { bd = d; best = { x: boss.x, y: boss.y, w: boss.w, h: boss.h }; } }
@@ -224,7 +227,7 @@ function updatePlayerShots(dt) {
                 const na = cur + Math.max(-6 * dt, Math.min(6 * dt, da));
                 s.vx = Math.cos(na) * sp; s.vy = Math.sin(na) * sp;
             }
-            if (Math.random() < 0.6) spawn(s.x, s.y, 1, { col: ["#ff9ac8", "#ffe890", "#ffffff"], speed: 10, life: 0.35 });
+            if (Math.random() < 0.6) spawn(s.x, s.y, 1, { col: ["#7affd0", "#d0fff0", "#ffffff"], speed: 10, life: 0.35 });
         }
         if (s.kind === "badge") {                            // bumerang: leti van, pa se vraca u ruku
             if (s.t > 0.34) s.back = true;
